@@ -130,7 +130,29 @@ export default function Home() {
     }
     setDiscordUser(null);
   }
+  function getDiscordAvatarUrl(user: User | null): string | null {
+    if (!user) return null;
 
+    const metadata = user.user_metadata ?? {};
+    const avatarUrl = metadata.avatar_url || metadata.picture;
+
+    if (typeof avatarUrl !== "string") return null;
+
+    try {
+      const url = new URL(avatarUrl);
+
+      if (
+        url.protocol === "https:" &&
+        url.hostname === "cdn.discordapp.com"
+      ) {
+        return url.href;
+      }
+    } catch {
+      return null;
+    }
+
+    return null;
+  }
   const busy = isCreating || isJoining;
 
   function getDbGameMode() {
@@ -332,7 +354,7 @@ export default function Home() {
 
             is_host: true,
             auth_user_id: authUserId,
-
+discord_avatar_url: getDiscordAvatarUrl(discordUser),
           })
 
           .select("id")
@@ -702,7 +724,7 @@ if (
 
           is_host: false,
           auth_user_id: authUserId,
-
+discord_avatar_url: getDiscordAvatarUrl(discordUser),
         })
 
         .select("id")
@@ -1254,9 +1276,34 @@ if (
           {discordUser ? (
             <div style={{ background: "#eef7f1", border: "1px solid #c4e6cd", borderRadius: 12, padding: 14 }}>
               <div style={{ fontWeight: 800, color: "#176338" }}>✓ Discord連携中</div>
-              <div style={{ marginTop: 6, fontSize: 14, color: "#333" }}>
-                {discordUser.user_metadata?.full_name || discordUser.user_metadata?.name || discordUser.user_metadata?.user_name || "Discordユーザー"}
-              </div>
+            <div style={{
+  marginTop: 10,
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  fontSize: 14,
+  color: "#333"
+}}>
+  {getDiscordAvatarUrl(discordUser) && (
+    <img
+      src={getDiscordAvatarUrl(discordUser) ?? undefined}
+      alt="Discordアイコン"
+      referrerPolicy="no-referrer"
+      style={{
+        width: 40,
+        height: 40,
+        borderRadius: "50%",
+        objectFit: "cover"
+      }}
+    />
+  )}
+  <span>
+    {discordUser.user_metadata?.full_name ||
+      discordUser.user_metadata?.name ||
+      discordUser.user_metadata?.user_name ||
+      "Discordユーザー"}
+  </span>
+</div>
               <button type="button" onClick={signOutDiscord} style={{ marginTop: 10, border: "1px solid #ccc", borderRadius: 8, background: "white", padding: "8px 12px", cursor: "pointer" }}>
                 Discordからログアウト
               </button>

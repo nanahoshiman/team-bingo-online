@@ -11,19 +11,67 @@ type Team = "red" | "blue";
 type FixedTeam = Team | null;
 
 type Player = {
-
   id: string;
-
   player_name: string;
-
   is_host: boolean;
-
   is_leader: boolean;
-
   team: Team | null;
-
+  discord_avatar_url: string | null;
 };
+function getSafeDiscordAvatarUrl(value: string | null): string | null {
+  if (!value) return null;
 
+  try {
+    const url = new URL(value);
+
+    if (
+      url.protocol === "https:" &&
+      url.hostname === "cdn.discordapp.com" &&
+      !url.port &&
+      !url.username &&
+      !url.password &&
+      /^\/(avatars|embed\/avatars)\//.test(url.pathname)
+    ) {
+      return url.href;
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+function PlayerAvatar({ player }: { player: Player }) {
+  const avatarUrl = getSafeDiscordAvatarUrl(player.discord_avatar_url);
+
+  return avatarUrl ? (
+    <img
+      src={avatarUrl}
+      alt="Discordアイコン"
+      referrerPolicy="no-referrer"
+      style={{
+        width: 36,
+        height: 36,
+        borderRadius: "50%",
+        objectFit: "cover",
+        flexShrink: 0
+      }}
+    />
+  ) : (
+    <div style={{
+      width: 36,
+      height: 36,
+      borderRadius: "50%",
+      backgroundColor: "#e5e7eb",
+      display: "grid",
+      placeItems: "center",
+      flexShrink: 0,
+      fontSize: 20
+    }}>
+      👤
+    </div>
+  );
+}
 function shuffleArray<T>(items: T[]) {
 
   const result = [...items];
@@ -164,7 +212,7 @@ export default function TeamSetupPage() {
 
       .from("player")
 
-      .select("id, player_name, is_host, is_leader, team")
+      .select("id, player_name, is_host, is_leader, team, discord_avatar_url")
 
       .eq("room_code", roomCode)
 
@@ -634,14 +682,18 @@ export default function TeamSetupPage() {
 
                     >
 
-                      <strong>
-
-                        {player.player_name}
-
-                        {player.is_host ? " 👑" : ""}
-
-                      </strong>
-
+                      <div style={{
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  minWidth: 0
+}}>
+  <PlayerAvatar player={player} />
+  <strong style={{ overflowWrap: "anywhere" }}>
+    {player.player_name}
+    {player.is_host ? " 👑" : ""}
+  </strong>
+</div>
                       <button
 
                         type="button"
@@ -884,20 +936,21 @@ export default function TeamSetupPage() {
 
                     >
 
-                      <div>
-
-                        {isLeader ? "⭐ " : ""}
-
-                        {isFixed ? "📌 " : ""}
-
-                        {player.player_name}
-
-                        {isFixed ? " 【固定】" : ""}
-
-                        {player.is_host ? " 👑" : ""}
-
-                      </div>
-
+                     <div style={{
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  minWidth: 0
+}}>
+  <PlayerAvatar player={player} />
+  <span style={{ overflowWrap: "anywhere" }}>
+    {isLeader ? "⭐ " : ""}
+    {isFixed ? "📌 " : ""}
+    {player.player_name}
+    {isFixed ? " 【固定】" : ""}
+    {player.is_host ? " 👑" : ""}
+  </span>
+</div>
                       {amHost && (
 
                         <button
@@ -1004,20 +1057,21 @@ export default function TeamSetupPage() {
 
                     >
 
-                      <div>
-
-                        {isLeader ? "⭐ " : ""}
-
-                        {isFixed ? "📌 " : ""}
-
-                        {player.player_name}
-
-                        {isFixed ? " 【固定】" : ""}
-
-                        {player.is_host ? " 👑" : ""}
-
-                      </div>
-
+                     <div style={{
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  minWidth: 0
+}}>
+  <PlayerAvatar player={player} />
+  <span style={{ overflowWrap: "anywhere" }}>
+    {isLeader ? "⭐ " : ""}
+    {isFixed ? "📌 " : ""}
+    {player.player_name}
+    {isFixed ? " 【固定】" : ""}
+    {player.is_host ? " 👑" : ""}
+  </span>
+</div>
                       {amHost && (
 
                         <button

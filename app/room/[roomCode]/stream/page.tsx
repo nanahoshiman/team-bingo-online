@@ -15,6 +15,7 @@ type Player = {
   is_host: boolean;
   is_leader: boolean;
   team: Team | null;
+  discord_avatar_url: string | null;
 };
 
 type BoardData = { red: string[]; blue: string[] };
@@ -70,7 +71,146 @@ function stringArray(value: unknown): string[] {
 function getCharacter(id: string) {
   return characters.find((character) => character.id === id);
 }
+function getWinningLines(boardSize: BoardSize) {
+  const lines: number[][] = [];
 
+  for (let row = 0; row < boardSize; row += 1) {
+    lines.push(
+      Array.from({ length: boardSize }, (_, col) => row * boardSize + col)
+    );
+  }
+
+  for (let col = 0; col < boardSize; col += 1) {
+    lines.push(
+      Array.from({ length: boardSize }, (_, row) => row * boardSize + col)
+    );
+  }
+
+  lines.push(
+    Array.from({ length: boardSize }, (_, index) => index * boardSize + index)
+  );
+
+  lines.push(
+    Array.from(
+      { length: boardSize },
+      (_, index) => index * boardSize + (boardSize - 1 - index)
+    )
+  );
+
+  return lines;
+}
+
+function getBoardProgress(
+  ids: string[],
+  claimedIds: Set<string>,
+  boardSize: BoardSize
+) {
+  const centerIndex = Math.floor((boardSize * boardSize) / 2);
+  const acquiredIndexes = new Set<number>([centerIndex]);
+
+  ids.forEach((id, index) => {
+    if (claimedIds.has(id)) acquiredIndexes.add(index);
+  });
+
+  const lines = getWinningLines(boardSize);
+
+  const bingoLines = lines.filter((line) =>
+    line.every((index) => acquiredIndexes.has(index))
+  );
+
+  const reachLines = lines.filter((line) => {
+    const remaining = line.filter(
+      (index) => !acquiredIndexes.has(index)
+    ).length;
+
+    return remaining === 1 || remaining === 2;
+  });
+
+  const reachIndexes = new Set<number>();
+
+  reachLines.forEach((line) => {
+    line.forEach((index) => {
+      if (!acquiredIndexes.has(index)) {
+        reachIndexes.add(index);
+      }
+    });
+  });
+
+  return {
+    bingoLines,
+    reachLines,
+    bingoIndexes: new Set(bingoLines.flat()),
+    reachIndexes,
+  };
+}
+function getSafeDiscordAvatarUrl(value: string | null): string | null {
+  if (!value) return null;
+
+  try {
+    const url = new URL(value);
+
+    if (
+      url.protocol === "https:" &&
+      url.hostname === "cdn.discordapp.com" &&
+      !url.port &&
+      !url.username &&
+      !url.password &&
+      /^\/(avatars|embed\/avatars)\//.test(url.pathname)
+    ) {
+      return url.href;
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+function PlayerAvatar({
+  url,
+  size = 24,
+}: {
+  url: string | null;
+  size?: number;
+}) {
+  const safeUrl = getSafeDiscordAvatarUrl(url);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [safeUrl]);
+
+  return safeUrl && !failed ? (
+    <img
+      src={safeUrl}
+      alt="Discordアイコン"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: "50%",
+        objectFit: "cover",
+        flexShrink: 0,
+      }}
+    />
+  ) : (
+    <div
+      style={{
+        width: size,
+        height: size,
+        borderRadius: "50%",
+        backgroundColor: "#e5e7eb",
+        display: "grid",
+        placeItems: "center",
+        flexShrink: 0,
+        fontSize: size * 0.6,
+      }}
+    >
+      👤
+    </div>
+  );
+}
 export default function StreamPage() {
   const params = useParams();
   const searchParams = useSearchParams();
@@ -92,7 +232,7 @@ export default function StreamPage() {
   async function loadPlayers() {
     const { data, error } = await supabase
       .from("player")
-      .select("id, player_name, is_host, is_leader, team")
+     .select("id, player_name, is_host, is_leader, team, discord_avatar_url")
       .eq("room_code", roomCode)
       .order("created_at", { ascending: true });
     if (!error) setPlayers((data ?? []) as Player[]);
@@ -198,14 +338,14 @@ export default function StreamPage() {
         color: "white",
         fontFamily: "Arial, Helvetica, sans-serif",
       }}
-    >
+      >
       <div
         style={{
           width: "100%",
           height: "100%",
           display: "grid",
-          gridTemplateColumns: "minmax(0, 1fr) 31%",
-          gridTemplateRows: "minmax(0, 1fr) 24%",
+          gridTemplateColumns: "minmax(0, 1fr) 25%",
+         gridTemplateRows: "minmax(0, 1fr) 13%",
           gap: 12,
           padding: 12,
           boxSizing: "border-box",
@@ -235,7 +375,7 @@ export default function StreamPage() {
             gridColumn: "1",
             gridRow: "2",
             display: "grid",
-            gridTemplateColumns: "minmax(0, 1fr) 28%",
+            gridTemplateColumns: "minmax(0, 1fr) 24%",
             gap: 12,
             minHeight: 0,
           }}
@@ -243,13 +383,13 @@ export default function StreamPage() {
           <div
             style={{
               minWidth: 0,
-              padding: 10,
+              padding: 5,
               borderRadius: 14,
               border: "2px solid rgba(255,255,255,0.2)",
               background: "rgba(8,9,13,0.96)",
               display: "grid",
               gridTemplateRows: showMembers ? "minmax(0, 1fr) auto" : "1fr",
-              gap: 8,
+              gap: 4,
               alignItems: "center",
               overflow: "hidden",
             }}
@@ -316,8 +456,35 @@ function OverlayMatchInfo({
   activeRed: Player[];
   activeBlue: Player[];
 }) {
-  const redNames = activeRed.length ? activeRed.map((p) => p.player_name).join(" ＆ ") : "選択待ち";
-  const blueNames = activeBlue.length ? activeBlue.map((p) => p.player_name).join(" ＆ ") : "選択待ち";
+  const renderActivePlayers = (players: Player[]) =>
+  players.length ? (
+    players.map((player, index) => (
+      <span
+        key={player.id}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 4,
+          minWidth: 0,
+        }}
+      >
+        {index > 0 && <span>＆</span>}
+       <PlayerAvatar url={player.discord_avatar_url} size={30} />
+        <span
+          style={{
+            minWidth: 0,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {player.player_name}
+        </span>
+      </span>
+    ))
+  ) : (
+    "選択待ち"
+  );
 
   if (status !== "in_match") {
     const title =
@@ -328,18 +495,46 @@ function OverlayMatchInfo({
           : "RESULT";
 
     return (
-      <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", gap: 12, alignItems: "center" }}>
-        <div style={{ minWidth: 0, padding: "10px 12px", borderRadius: 12, border: "2px solid #ff5252", textAlign: "center" }}>
+    <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", gap: 12, alignItems: "stretch", height: "100%" }}>
+       <div style={{ minWidth: 0, padding: "10px 12px", borderRadius: 12, border: "2px solid #ff5252", textAlign: "center", display: "flex", flexDirection: "column", justifyContent: "center" }}>
           <div style={{ color: "#ff5252", fontSize: 14, fontWeight: 1000 }}>RED TEAM</div>
-          <div style={{ marginTop: 4, fontSize: 18, fontWeight: 1000, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{redNames}</div>
+         <div
+  style={{
+    marginTop: 4,
+    fontSize: 22,
+    fontWeight: 1000,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    minWidth: 0,
+    overflow: "hidden",
+  }}
+>
+  {renderActivePlayers(activeRed)}
+</div>
         </div>
-        <div style={{ minWidth: 100, textAlign: "center" }}>
+       <div style={{ minWidth: 100, textAlign: "center", alignSelf: "center" }}>
           <div style={{ fontSize: 12, opacity: 0.62, fontWeight: 1000 }}>{title}</div>
           <div style={{ fontSize: 28, fontWeight: 1000, fontStyle: "italic" }}>VS</div>
         </div>
-        <div style={{ minWidth: 0, padding: "10px 12px", borderRadius: 12, border: "2px solid #448aff", textAlign: "center" }}>
+       <div style={{ minWidth: 0, padding: "10px 12px", borderRadius: 12, border: "2px solid #448aff", textAlign: "center", display: "flex", flexDirection: "column", justifyContent: "center" }}>
           <div style={{ color: "#448aff", fontSize: 14, fontWeight: 1000 }}>BLUE TEAM</div>
-          <div style={{ marginTop: 4, fontSize: 18, fontWeight: 1000, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{blueNames}</div>
+        <div
+  style={{
+    marginTop: 4,
+    fontSize: 22,
+    fontWeight: 1000,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    minWidth: 0,
+    overflow: "hidden",
+  }}
+>
+  {renderActivePlayers(activeBlue)}
+</div>
         </div>
       </div>
     );
@@ -347,14 +542,22 @@ function OverlayMatchInfo({
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", gap: 10, alignItems: "center" }}>
-      <OverlayPickSide team="red" picks={redPicks} />
+      <OverlayPickSide team="red" picks={redPicks} players={activeRed} />
       <div style={{ fontSize: 34, fontWeight: 1000, fontStyle: "italic" }}>VS</div>
-      <OverlayPickSide team="blue" picks={bluePicks} />
+     <OverlayPickSide team="blue" picks={bluePicks} players={activeBlue} />
     </div>
   );
 }
 
-function OverlayPickSide({ team, picks }: { team: Team; picks: CharacterPick[] }) {
+function OverlayPickSide({
+  team,
+  picks,
+  players,
+}: {
+  team: Team;
+  picks: CharacterPick[];
+  players: Player[];
+}) {
   const color = team === "red" ? "#ff5252" : "#448aff";
 
   return (
@@ -390,9 +593,27 @@ function OverlayPickSide({ team, picks }: { team: Team; picks: CharacterPick[] }
               <div style={{ fontSize: 14, fontWeight: 1000, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {character?.name ?? "WAIT"}
               </div>
-              <div style={{ fontSize: 11, opacity: 0.7, fontWeight: 800, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                {pick?.player_name ?? ""}
-              </div>
+              <div
+  style={{
+    fontSize: 11,
+    opacity: 0.7,
+    fontWeight: 800,
+    display: "flex",
+    alignItems: "center",
+    gap: 4,
+    minWidth: 0,
+  }}
+>
+  {pick && (
+    <PlayerAvatar
+      url={players.find((p) => p.id === pick.player_id)?.discord_avatar_url ?? null}
+      size={16}
+    />
+  )}
+  <span style={{ minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+    {pick?.player_name ?? ""}
+  </span>
+</div>
             </div>
           </div>
         );
@@ -412,7 +633,7 @@ function StatusBadge({ status }: { status: MatchStatus }) {
           : "結果反映中";
 
   return (
-    <div style={{ padding: "10px 18px", borderRadius: 999, background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.2)", fontSize: 18, fontWeight: 1000 }}>
+       <div style={{ padding: "5px 8px", borderRadius: 999, background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.2)", fontSize: 12, fontWeight: 1000, whiteSpace: "nowrap" }}>
       {label}
     </div>
   );
@@ -505,9 +726,9 @@ function PickSide({ team, picks }: { team: Team; picks: CharacterPick[] }) {
 function Score({ team, count }: { team: Team; count: number }) {
   const color = team === "red" ? "#ff5252" : "#448aff";
   return (
-    <div style={{ padding: "8px 10px", borderRadius: 12, border: `2px solid ${color}`, background: "rgba(255,255,255,0.06)", textAlign: "center", whiteSpace: "nowrap" }}>
-      <span style={{ color, fontSize: 22, fontWeight: 1000 }}>{team === "red" ? "RED" : "BLUE"}</span>
-      <span style={{ marginLeft: 7, fontSize: 22, fontWeight: 1000 }}>{count}</span>
+       <div style={{ padding: "4px 6px", borderRadius: 8, border: `2px solid ${color}`, background: "rgba(255,255,255,0.06)", textAlign: "center", whiteSpace: "nowrap" }}>
+      <span style={{ color, fontSize: 16, fontWeight: 1000 }}>{team === "red" ? "RED" : "BLUE"}</span>
+      <span style={{ marginLeft: 5, fontSize: 20, fontWeight: 1000 }}>{count}</span>
     </div>
   );
 }
@@ -525,6 +746,7 @@ function StreamBoard({
 }) {
   const color = team === "red" ? "#ff5252" : "#448aff";
   const centerIndex = Math.floor((boardSize * boardSize) / 2);
+const progress = getBoardProgress(ids, claimed, boardSize);
 
   return (
     <section style={{ padding: 9, borderRadius: 14, border: `3px solid ${color}`, background: "rgba(8,9,13,0.96)", minHeight: 0, overflow: "hidden", display: "flex", flexDirection: "column" }}>
@@ -535,6 +757,8 @@ function StreamBoard({
           {ids.map((id, index) => {
             const character = getCharacter(id);
             const acquired = index === centerIndex || claimed.has(id);
+            const isBingo = progress.bingoIndexes.has(index);
+const isReach = progress.reachIndexes.has(index);
             return (
               <div
                 key={`${id}-${index}`}
@@ -543,16 +767,40 @@ function StreamBoard({
                   aspectRatio: "1 / 1",
                   borderRadius: 8,
                   overflow: "hidden",
-                  border: acquired ? `3px solid ${color}` : "1px solid rgba(255,255,255,0.2)",
-                  background: acquired ? color : "rgba(255,255,255,0.07)",
+                  border: isBingo
+  ? `5px solid ${team === "red" ? "#8b0000" : "#003b8f"}`
+  : isReach
+    ? "4px solid #ffd400"
+   : acquired ? `3px solid ${color}` : "1px solid rgba(255,255,255,0.2)",
+                 background: acquired ? color : "rgba(255,255,255,0.07)",
                 }}
               >
-                {character && <img src={character.image} alt={character.name} style={{ width: "100%", height: "100%", objectFit: "contain", opacity: acquired ? 1 : 0.72 }} />}
-                {acquired && (
-                  <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", background: "rgba(0,0,0,0.12)", fontSize: "clamp(16px, 2vw, 34px)", fontWeight: 1000 }}>
-                    ✓
-                  </div>
-                )}
+               {character && (
+  <img
+    src={character.image}
+    alt={character.name}
+    style={{
+      width: "100%",
+      height: "100%",
+      objectFit: "contain",
+   opacity: acquired ? 1 : 0.72,
+    }}
+  />
+)}
+
+        {isReach && !isBingo && (
+  <div
+    style={{
+      position: "absolute",
+      inset: 2,
+      border: "2px solid rgba(255,232,74,0.95)",
+      borderRadius: 6,
+      background:
+        "radial-gradient(circle at center, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.10) 48%, rgba(255,255,255,0) 76%)",
+      pointerEvents: "none",
+    }}
+  />
+)}
               </div>
             );
           })}
@@ -588,27 +836,35 @@ function CompactMembers({
         overflow: "hidden",
       }}
     >
-      <div style={{ color, fontSize: 10, fontWeight: 1000, whiteSpace: "nowrap" }}>
+      <div style={{ color, fontSize: 14, fontWeight: 1000, whiteSpace: "nowrap" }}>
         {team === "red" ? "🔴 RED" : "🔵 BLUE"}
       </div>
       <div style={{ display: "flex", gap: 5, minWidth: 0, overflow: "hidden" }}>
         {players.map((player) => (
           <div
-            key={player.id}
-            style={{
-              padding: "3px 6px",
-              borderRadius: 999,
-              background: activeIds.has(player.id) ? color : "rgba(255,255,255,0.1)",
-              color: activeIds.has(player.id) ? "white" : "rgba(255,255,255,0.72)",
-              fontSize: 10,
-              fontWeight: 900,
-              whiteSpace: "nowrap",
-            }}
-          >
-            {player.player_name}
-            {player.is_leader ? " ⭐" : ""}
-            {player.is_host ? " 👑" : ""}
-          </div>
+  key={player.id}
+  style={{
+    padding: "3px 6px",
+    borderRadius: 999,
+    background: activeIds.has(player.id) ? color : "rgba(255,255,255,0.1)",
+    color: activeIds.has(player.id) ? "white" : "rgba(255,255,255,0.72)",
+    fontSize: 14,
+    fontWeight: 900,
+    whiteSpace: "nowrap",
+    display: "flex",
+    alignItems: "center",
+    gap: 4,
+    flexShrink: 0,
+  }}
+>
+  <PlayerAvatar url={player.discord_avatar_url} size={22} />
+
+  <span>
+    {player.player_name}
+    {player.is_leader ? " ⭐" : ""}
+    {player.is_host ? " 👑" : ""}
+  </span>
+</div>
         ))}
       </div>
     </div>

@@ -15,6 +15,7 @@ type Player = {
   is_host: boolean;
   is_leader: boolean;
   team: Team | null;
+  discord_avatar_url: string | null;
 };
 
 type BoardData = {
@@ -52,7 +53,68 @@ type CharacterPick = {
   character_id: string;
   is_ready: boolean;
 };
+function getSafeDiscordAvatarUrl(value: string | null): string | null {
+  if (!value) return null;
 
+  try {
+    const url = new URL(value);
+
+    if (
+      url.protocol === "https:" &&
+      url.hostname === "cdn.discordapp.com" &&
+      !url.port &&
+      !url.username &&
+      !url.password &&
+      /^\/(avatars|embed\/avatars)\//.test(url.pathname)
+    ) {
+      return url.href;
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+function PlayerAvatar({ url }: { url: string | null }) {
+  const safeUrl = getSafeDiscordAvatarUrl(url);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [safeUrl]);
+
+  return safeUrl && !failed ? (
+    <img
+      src={safeUrl}
+      alt="Discordアイコン"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      style={{
+        width: 32,
+        height: 32,
+        borderRadius: "50%",
+        objectFit: "cover",
+        flexShrink: 0,
+      }}
+    />
+  ) : (
+    <div
+      style={{
+        width: 32,
+        height: 32,
+        borderRadius: "50%",
+        backgroundColor: "#e5e7eb",
+        display: "grid",
+        placeItems: "center",
+        flexShrink: 0,
+        fontSize: 18,
+      }}
+    >
+      👤
+    </div>
+  );
+}
 function shuffleArray<T>(items: T[]) {
   const result = [...items];
 
@@ -261,9 +323,9 @@ export default function GamePage() {
   async function loadPlayers() {
     const { data, error } = await supabase
       .from("player")
-      .select(
-        "id, player_name, is_host, is_leader, team"
-      )
+     .select(
+  "id, player_name, is_host, is_leader, team, discord_avatar_url"
+)
       .eq("room_code", roomCode)
       .order("created_at", { ascending: true });
 
@@ -2350,21 +2412,24 @@ function TeamMembers({
                 "space-between",
             }}
           >
-            <span className="team-member-name">
-              {
-                player.player_name
-              }
-              {player.id ===
-              myPlayerId
-                ? "（あなた）"
-                : ""}
-              {player.is_host
-                ? " 👑"
-                : ""}
-              {player.is_leader
-                ? " ⭐"
-                : ""}
-            </span>
+            <div
+  className="team-member-name"
+  style={{
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    minWidth: 0,
+  }}
+>
+  <PlayerAvatar url={player.discord_avatar_url} />
+
+  <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+    {player.player_name}
+    {player.id === myPlayerId ? "（あなた）" : ""}
+    {player.is_host ? " 👑" : ""}
+    {player.is_leader ? " ⭐" : ""}
+  </span>
+</div>
 
             <span
               className="team-member-status"

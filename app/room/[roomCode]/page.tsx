@@ -18,8 +18,31 @@ type Player = {
 
   is_host: boolean;
 
-};
+  discord_avatar_url: string | null;
 
+};
+function getSafeDiscordAvatarUrl(value: string | null): string | null {
+  if (!value) return null;
+
+  try {
+    const url = new URL(value);
+
+    if (
+      url.protocol === "https:" &&
+      url.hostname === "cdn.discordapp.com" &&
+      !url.port &&
+      !url.username &&
+      !url.password &&
+      /^\/(avatars|embed\/avatars)\//.test(url.pathname)
+    ) {
+      return url.href;
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
 export default function RoomPage() {
 
   const params = useParams();
@@ -98,7 +121,7 @@ export default function RoomPage() {
 
       .from("player")
 
-      .select("id, player_name, is_host")
+    .select("id, player_name, is_host, discord_avatar_url")
 
       .eq("room_code", roomCode)
 
@@ -537,13 +560,45 @@ async function startTeamSetup() {
 
                 >
 
-                  <span>
+                  <div style={{
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  minWidth: 0
+}}>
+  {getSafeDiscordAvatarUrl(player.discord_avatar_url) ? (
+    <img
+      src={getSafeDiscordAvatarUrl(player.discord_avatar_url) ?? undefined}
+      alt="Discordアイコン"
+      referrerPolicy="no-referrer"
+      style={{
+        width: 36,
+        height: 36,
+        borderRadius: "50%",
+        objectFit: "cover",
+        flexShrink: 0
+      }}
+    />
+  ) : (
+    <div style={{
+      width: 36,
+      height: 36,
+      borderRadius: "50%",
+      backgroundColor: "#e5e7eb",
+      display: "grid",
+      placeItems: "center",
+      flexShrink: 0,
+      fontSize: 20
+    }}>
+      👤
+    </div>
+  )}
 
-                    {index + 1}. {player.player_name}
-
-                    {isMe ? "（あなた）" : ""}
-
-                  </span>
+  <span style={{ overflowWrap: "anywhere" }}>
+    {index + 1}. {player.player_name}
+    {isMe ? "（あなた）" : ""}
+  </span>
+</div>
 
                   {player.is_host && (
 
