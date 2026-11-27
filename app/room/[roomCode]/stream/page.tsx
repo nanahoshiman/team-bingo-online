@@ -7,7 +7,7 @@ import { characters } from "@/lib/characters";
 
 type Team = "red" | "blue";
 type BoardSize = 3 | 5 | 7;
-type MatchStatus = "selecting_players" | "picking" | "in_match" | "resolving";
+type MatchStatus = "selecting_players" | "picking" | "in_match" | "resolving" | "waiting_next_match";
 
 type Player = {
   id: string;
@@ -58,7 +58,8 @@ function isMatchStatus(value: unknown): value is MatchStatus {
     value === "selecting_players" ||
     value === "picking" ||
     value === "in_match" ||
-    value === "resolving"
+    value === "resolving" ||
+    value === "waiting_next_match"
   );
 }
 
@@ -623,14 +624,16 @@ function OverlayPickSide({
 }
 
 function StatusBadge({ status }: { status: MatchStatus }) {
-  const label =
+   const label =
     status === "selecting_players"
       ? "対戦者選択中"
       : status === "picking"
         ? "キャラクター選択中"
         : status === "in_match"
           ? "試合中"
-          : "結果反映中";
+          : status === "waiting_next_match"
+            ? "次の試合待ち"
+            : "結果反映中";
 
   return (
        <div style={{ padding: "5px 8px", borderRadius: 999, background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.2)", fontSize: 12, fontWeight: 1000, whiteSpace: "nowrap" }}>
