@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 
 import { supabase } from "@/lib/supabase";
@@ -54,12 +54,14 @@ export default function Home() {
 
   const [showCreateNotice, setShowCreateNotice] = useState(false);
 
-  const [skipCreateNotice, setSkipCreateNotice] = useState(false);
+   const [skipCreateNotice, setSkipCreateNotice] = useState(false);
+
+  const [discordNotifyTarget, setDiscordNotifyTarget] = useState("none");
 
   const [gameMode, setGameMode] =
-
     useState<GameMode>("team-bingo");
-
+  const [inviteRoomCode, setInviteRoomCode] = useState("");
+  const autoJoinHandled = useRef(false);
   useEffect(() => {
 
     const savedName = localStorage.getItem(SAVED_PLAYER_NAME_KEY);
@@ -110,9 +112,17 @@ export default function Home() {
   async function signInWithDiscord() {
     if (isSigningIn) return;
     setIsSigningIn(true);
+        const redirectUrl = new URL("/", window.location.origin);
+    const joinCode = new URLSearchParams(window.location.search)
+      .get("join")?.trim().toUpperCase();
+
+    if (joinCode && /^[A-HJ-NP-Z2-9]{6}$/.test(joinCode)) {
+      redirectUrl.searchParams.set("join", joinCode);
+    }
+
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "discord",
-      options: { redirectTo: window.location.origin },
+      options: { redirectTo: redirectUrl.toString() },
     });
     if (error) {
       console.error(error);
@@ -128,7 +138,8 @@ export default function Home() {
       alert("ログアウトに失敗しました。");
       return;
     }
-    setDiscordUser(null);
+        setDiscordUser(null);
+    setDiscordNotifyTarget("none");
   }
   function getDiscordAvatarUrl(user: User | null): string | null {
     if (!user) return null;
@@ -381,7 +392,37 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
 
         }
 
-        savePlayerIdentity(hostPlayer.id, newCode, getDbGameMode());
+               savePlayerIdentity(hostPlayer.id, newCode, getDbGameMode());
+
+        if (discordUser && discordNotifyTarget !== "none") {
+          try {
+            const { data: { session } } =
+              await supabase.auth.getSession();
+
+            if (!session) {
+              throw new Error("認証情報を取得できませんでした");
+            }
+
+            const response = await fetch("/api/discord/notify", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${session.access_token}`,
+              },
+              body: JSON.stringify({
+                roomCode: newCode,
+                target: discordNotifyTarget,
+              }),
+              signal: AbortSignal.timeout(15000),
+            });
+
+            if (!response.ok) {
+              throw new Error("Discord通知に失敗しました");
+            }
+          } catch {
+            alert("ルームは作成されましたが、Discordへの通知に失敗しました。");
+          }
+        }
 
         router.push(
 
@@ -410,17 +451,18 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
 
   }
 
-  async function handleJoinRoom() {
-
-    if (busy) return;
+     async function handleJoinRoom(
+    targetRoomCode: string = roomCode,
+    targetPlayerName: string = playerName,
+    autoDetectMode: boolean = false
+  ) {
+    if (busy || isAuthLoading || isSigningIn) return;
 
     const normalizedRoomCode =
-
-      roomCode.trim().toUpperCase();
+      targetRoomCode.trim().toUpperCase();
 
     const normalizedPlayerName =
-
-      playerName.trim();
+      targetPlayerName.trim();
 
     if (!normalizedPlayerName) {
 
@@ -499,121 +541,70 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
 
       }
 
-      const expectedMode =
-
-        getDbGameMode();
-
-      if (
-
-        room.game_mode !== expectedMode
-
+           if (
+        room.game_mode !== "team_bingo" &&
+        room.game_mode !== "all_battle"
       ) {
-
-        alert(
-
-          gameMode === "team-bingo"
-
-            ? "このルームは全員乱闘用です。"
-
-            : "このルームはチームビンゴ用です。"
-
-        );
-
+        alert("対応していないゲームモードです。");
         return;
-
       }
 
-      // 同じ端末にこのルームのプレイヤー情報が残っている場合は、
+      const expectedMode = room.game_mode;
 
-      // 新規プレイヤーを作らず既存プレイヤーとして復帰する。
+      if (!autoDetectMode && expectedMode !== getDbGameMode()) {
+        alert(
+          gameMode === "team-bingo"
+            ? "このルームは全員乱闘用です。"
+            : "このルームはチームビンゴ用です。"
+        );
+        return;
+      }
 
-      const storedPlayerId = localStorage.getItem("playerId");
+      setGameMode(
+        expectedMode === "team_bingo"
+          ? "team-bingo"
+          : "all-battle"
+      );
 
-      const storedRoomCode = localStorage.getItem("roomCode");
+           // 認証IDを基準に既存プレイヤーを確認する。
+      const { data: existingPlayer, error: existingPlayerError } =
+        await supabase
+          .from("player")
+          .select("id, player_name")
+          .eq("room_code", normalizedRoomCode)
+          .eq("auth_user_id", authUserId)
+          .maybeSingle();
 
-      const storedGameMode = localStorage.getItem("gameMode");
+      if (existingPlayerError) {
+        console.error(existingPlayerError);
+        alert("参加情報の確認に失敗しました。");
+        return;
+      }
 
-      if (
+      if (existingPlayer) {
+        savePlayerIdentity(
+          existingPlayer.id,
+          normalizedRoomCode,
+          expectedMode
+        );
 
-        storedPlayerId &&
-
-        storedRoomCode === normalizedRoomCode &&
-
-        storedGameMode === expectedMode
-
-      ) {
-
-        const { data: existingPlayer, error: existingPlayerError } =
-
-          await supabase
-
-            .from("player")
-
-         .select("id, player_name, auth_user_id")
-
-            .eq("id", storedPlayerId)
-
-            .eq("room_code", normalizedRoomCode)
-
-            .maybeSingle();
-if (
-  !existingPlayerError &&
-  existingPlayer &&
-  existingPlayer.player_name === normalizedPlayerName &&
-  existingPlayer.auth_user_id === authUserId
-) {
-          savePlayerIdentity(
-
-            existingPlayer.id,
-
-            normalizedRoomCode,
-
-            expectedMode
-
-          );
-
-          if (gameMode === "team-bingo") {
-
-            if (room.status === "team_setup") {
-
-              router.push(`/room/${normalizedRoomCode}/teams`);
-
-            } else if (room.status === "teams_ready") {
-
-              router.push(`/room/${normalizedRoomCode}/game`);
-
-            } else {
-
-              router.push(`/room/${normalizedRoomCode}`);
-
-            }
-
+        if (expectedMode === "team_bingo") {
+          if (room.status === "team_setup") {
+            router.push(`/room/${normalizedRoomCode}/teams`);
+          } else if (room.status === "teams_ready") {
+            router.push(`/room/${normalizedRoomCode}/game`);
           } else {
-
-            router.push(
-
-              room.status === "waiting"
-
-                ? `/battle/${normalizedRoomCode}`
-
-                : `/battle/${normalizedRoomCode}/game`
-
-            );
-
+            router.push(`/room/${normalizedRoomCode}`);
           }
-
-          return;
-
+        } else {
+          router.push(
+            room.status === "waiting"
+              ? `/battle/${normalizedRoomCode}`
+              : `/battle/${normalizedRoomCode}/game`
+          );
         }
 
-        // localStorageだけ古い場合は破棄して通常の新規参加へ進む。
-
-        localStorage.removeItem("playerId");
-
-        localStorage.removeItem("roomCode");
-
-        localStorage.removeItem("gameMode");
-
+        return;
       }
 
       if (
@@ -674,7 +665,7 @@ if (
 
       const maxPlayers =
 
-        gameMode === "team-bingo"
+       expectedMode === "team_bingo"
 
           ? TEAM_BINGO_MAX_PLAYERS
 
@@ -688,8 +679,7 @@ if (
 
         alert(
 
-          gameMode === "team-bingo"
-
+         expectedMode === "team_bingo"
             ? "この部屋は満員です（8 / 8）"
 
             : "この部屋は満員です（2 / 2）"
@@ -753,14 +743,10 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
 
       savePlayerIdentity(joinedPlayer.id, normalizedRoomCode, expectedMode);
 
-      router.push(
-
-        getRoomPath(
-
-          normalizedRoomCode
-
-        )
-
+           router.push(
+        expectedMode === "team_bingo"
+          ? `/room/${normalizedRoomCode}`
+          : `/battle/${normalizedRoomCode}`
       );
 
     } catch (error) {
@@ -773,7 +759,29 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
     }
 
   }
+  useEffect(() => {
+    if (isAuthLoading || isSigningIn || busy) return;
 
+    const code = new URLSearchParams(window.location.search)
+      .get("join")?.trim().toUpperCase();
+
+    if (!code || autoJoinHandled.current) return;
+
+    autoJoinHandled.current = true;
+
+    if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) {
+      alert("招待URLのルームコードが無効です。");
+      return;
+    }
+
+    setInviteRoomCode(code);
+    setRoomCode(code);
+    setShowJoinForm(true);
+
+    if (!playerName.trim()) return;
+
+    void handleJoinRoom(code, playerName, true);
+  }, [isAuthLoading, isSigningIn, busy, playerName]);
   function selectMode(
 
     mode: GameMode
@@ -1394,7 +1402,31 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
           }}
 
         >
-
+          <label style={{ display: "grid", gap: 7, fontWeight: 900 }}>
+            Discord通知先
+            <select
+                            value={discordUser ? discordNotifyTarget : "none"}
+              onChange={(e) => setDiscordNotifyTarget(e.target.value)}
+              disabled={busy || isAuthLoading || !discordUser}
+              style={{
+                width: "100%",
+                padding: "12px 14px",
+                border: "1px solid #bbb",
+                borderRadius: 10,
+                backgroundColor: "white",
+                fontSize: 15,
+                color: "#333",
+              }}
+            >
+              <option value="none">通知しない</option>
+              <option value="channel1">チービンツール部屋コード貼り付け部屋</option>
+            </select>
+                        {!discordUser && (
+              <span style={{ fontSize: 12, color: "#666", fontWeight: 400 }}>
+                ※ Discord通知を利用するにはログインが必要です。
+              </span>
+            )}
+          </label>
           <button
 
             type="button"
@@ -1613,13 +1645,12 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
 
               type="button"
 
-              onClick={
-
-                handleJoinRoom
-
-              }
-
-              disabled={busy}
+                          onClick={() => void handleJoinRoom(
+  roomCode,
+  playerName,
+  inviteRoomCode === roomCode
+)}
+disabled={busy || isAuthLoading || isSigningIn}
 
               style={{
 
