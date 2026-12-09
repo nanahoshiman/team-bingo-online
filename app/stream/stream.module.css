@@ -1,0 +1,50 @@
+.page {
+  min-height: 100vh;
+  padding: clamp(16px, 6vw, 46px) 12px;
+  background: linear-gradient(180deg, #f3ebfa, #f9f6fc 55%, #ffffff);
+  color: #20152a;
+  font-family: system-ui, "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.card {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: clamp(16px, 5vw, 36px);
+  border-radius: 22px;
+  border: 1px solid #decce9;
+  background: #fff;
+  box-shadow: 0 14px 36px #38144117;
+}
+.back { color: #561774; font-weight: 750; }
+.header { text-align: center; margin: 18px 0 25px; }
+.icon { font-size: 36px; }
+.header h1 { margin: 0; font-size: clamp(25px, 6vw, 38px); font-weight: 850; line-height: 1.25; }
+.brand { margin: 4px 0 12px; letter-spacing: .08em; color: #64188b; font-weight: 850; }
+.header p:last-child { margin: 0 auto; max-width: 39ch; }
+.room, .panel { margin: 14px 0 0; padding: clamp(13px, 4vw, 22px); border: 1px solid #ddcbe8; border-radius: 14px; }
+.room { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; background: #f8f0fc; }
+.page label { display: grid; gap: 5px; font-weight: 750; }
+.page input, .page select {
+  width: 100%; min-width: 0; min-height: 42px; padding: 8px 12px;
+  border: 1px solid #9870aa; border-radius: 8px; background: #fff; color: #22132a; font: inherit;
+}
+.page input::placeholder { color: #66556d; letter-spacing: normal; }
+.code { letter-spacing: .14em; }
+.panel h2 { margin: 0 0 6px; font-size: 20px; font-weight: 800; color: #43125b; }
+.panel p { margin: 4px 0 10px; }
+.panel summary { cursor: pointer; font-weight: 800; color: #43125b; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.page button, .page .primary {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 42px;
+  border-radius: 8px; border: 1px solid #9d75b0; padding: 8px 12px; background: #fff;
+  color: #50176f; font: inherit; font-weight: 750; text-decoration: none;
+}
+.page button:not(:disabled), .page .primary { cursor: pointer; }
+.page .primary { background: #66188c; border-color: #66188c; color: #fff; }
+.page button:disabled { background: #eee7f0; border-color: #ccb8d3; color: #624c6d; cursor: not-allowed; }
+.page :is(a, button, input, select, summary):focus-visible { outline: 2px solid #702094; outline-offset: 3px; }
+.feedback { padding-top: 8px; color: #46135e; }
+.instructions { margin: 12px 0 0; padding-left: 1.5em; list-style: decimal; }
+@media (max-width: 470px) { .room { grid-template-columns: 1fr; } }

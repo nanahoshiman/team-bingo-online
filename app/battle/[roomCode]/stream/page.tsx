@@ -1,0 +1,101 @@
+"use client";
+
+import Image from "next/image";
+import { useEffect, useState } from "react";
+import { useParams } from "next/navigation";
+import { characters } from "@/lib/characters";
+import { supabase } from "@/lib/supabase";
+
+const codePattern = /^[A-HJ-NP-Z2-9]{6}$/;
+type Fighter = { name: string; characterId?: string | null; score?: number; won?: boolean };
+type View = { label: string; fighters?: [Fighter, Fighter] };
+
+export default function AllBattleStreamPage() {
+  const { roomCode } = useParams<{ roomCode: string }>();
+  return <Overlay key={roomCode} roomCode={roomCode.toUpperCase()} />;
+}
+
+function Overlay({ roomCode }: { roomCode: string }) {
+  const valid = codePattern.test(roomCode);
+  const [view, setView] = useState<View>({ label: "読み込み中" });
+
+  useEffect(() => {
+    if (!valid) return;
+    const request = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const { signal } = request;
+    async function sync() {
+      try {
+        const { data: room, error: roomError } = await supabase.from("rooms").select("game_mode,status")
+          .eq("room_code", roomCode).abortSignal(signal).maybeSingle();
+        if (roomError) throw roomError;
+        if (signal.aborted) return;
+        if (room?.game_mode !== "all_battle" || !["waiting", "playing"].includes(room.status)) {
+          setView({ label: "配信待機中" });
+          return;
+        }
+        const { data: players, error: playerError } = await supabase.from("player").select("id,player_name")
+          .eq("room_code", roomCode).order("is_host", { ascending: false }).order("created_at").limit(2).abortSignal(signal);
+        if (playerError) throw playerError;
+        if (signal.aborted) return;
+        const waiting = (seat: number): Fighter => ({ name: players?.[seat]?.player_name ?? "参加待ち" });
+        if (room.status === "waiting") {
+          setView({ label: "対戦開始待ち", fighters: [waiting(0), waiting(1)] });
+          return;
+        }
+        const { data: game, error: gameError } = await supabase.from("battle_games")
+          .select("player1_id,player2_id,player1_score,player2_score,current_player1_character,current_player2_character,battle_status,winner_player_id,round_number")
+          .eq("room_code", roomCode).abortSignal(signal).maybeSingle();
+        if (gameError) throw gameError;
+        if (signal.aborted) return;
+        if (!game) {
+          setView({ label: "対戦開始待ち", fighters: [waiting(0), waiting(1)] });
+          return;
+        }
+        const names = new Map((players ?? []).map(player => [player.id, player.player_name]));
+        const finished = game.battle_status === "finished";
+        setView({
+          label: finished ? "対戦終了" : `第${game.round_number}戦`,
+          fighters: [
+            { name: names.get(game.player1_id) ?? "プレイヤー1", characterId: game.current_player1_character, score: game.player1_score, won: finished && game.winner_player_id === game.player1_id },
+            { name: names.get(game.player2_id) ?? "プレイヤー2", characterId: game.current_player2_character, score: game.player2_score, won: finished && game.winner_player_id === game.player2_id },
+          ],
+        });
+      } catch {
+        if (!signal.aborted) setView({ label: "接続を再確認中" });
+      } finally {
+        if (!signal.aborted) timer = setTimeout(sync, 4000);
+      }
+    }
+    void sync();
+    return () => { request.abort(); clearTimeout(timer); };
+  }, [roomCode, valid]);
+
+  return (
+    <main className="fixed inset-0 flex items-end justify-center overflow-hidden bg-transparent p-2 text-white sm:p-4" aria-label="全員乱闘の配信画面">
+      <style>{'html, body { background: transparent !important; overflow: hidden; }'}</style>
+      <section className="w-full max-w-5xl min-w-0 rounded-xl border border-white/25 bg-slate-950/95 p-2 shadow-lg sm:p-3">
+        <div className="mb-1 flex justify-between gap-2 text-xs font-bold text-orange-200 sm:text-sm" role="status">
+          <span>⚔️ 全員乱闘</span><span>{valid ? view.label : "配信待機中"}</span>
+        </div>
+        {view.fighters && <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 sm:gap-3">
+          <Card fighter={view.fighters[0]} seat={0} /><span className="text-xs font-black text-white/60">VS</span><Card fighter={view.fighters[1]} seat={1} />
+        </div>}
+      </section>
+    </main>
+  );
+}
+
+function Card({ fighter, seat }: { fighter: Fighter; seat: 0 | 1 }) {
+  const character = characters.find(({ id }) => id === fighter.characterId);
+  const color = seat === 0 ? "border-rose-400/70 bg-rose-950/75" : "border-sky-400/70 bg-sky-950/75";
+  return <div className={`flex min-w-0 items-center gap-2 rounded-lg border px-2 py-1.5 ${color}`}>
+    {character && <Image src={character.image} alt="" width={44} height={44} unoptimized className="size-7 shrink-0 object-contain sm:size-11" />}
+    <div className="min-w-0 flex-1">
+      <div className="truncate text-sm font-black sm:text-xl" title={fighter.name}>{fighter.name}</div>
+      {character && <div className="truncate text-xs text-white/80">{character.name}</div>}
+      {fighter.won && <div className="text-xs font-black text-amber-300">勝利</div>}
+    </div>
+    {fighter.score !== undefined && <div className="shrink-0 text-xl font-black tabular-nums sm:text-3xl" aria-label={`${fighter.score}勝`}>{fighter.score}</div>}
+  </div>;
+}

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 
 import { supabase } from "@/lib/supabase";
+import { requestTokuomaRoom } from "./tokuoma/member-client";
 
 const TEAM_BINGO_MAX_PLAYERS = 8;
 
@@ -15,7 +16,9 @@ const SAVED_PLAYER_NAME_KEY = "teamBingoPlayerName";
 
 const HIDE_ROOM_NOTICE_KEY = "teamBingoHideRoomNoticeV1";
 
-type GameMode = "team-bingo" | "all-battle";
+type DiscordTarget = { id: string; guildName: string; channelName: string; canRemove: boolean };
+
+type GameMode = "team-bingo" | "all-battle" | "tokuoma";
 
 function generateRoomCode() {
 
@@ -57,6 +60,71 @@ export default function Home() {
    const [skipCreateNotice, setSkipCreateNotice] = useState(false);
 
   const [discordNotifyTarget, setDiscordNotifyTarget] = useState("none");
+  const [customTargets, setCustomTargets] = useState<DiscordTarget[]>([]);
+  const [customEnabled, setCustomEnabled] = useState(false);
+  const [targetBusy, setTargetBusy] = useState(false);
+  const [targetMessage, setTargetMessage] = useState("");
+  const [targetRefresh, setTargetRefresh] = useState(0);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const result = url.searchParams.get("discordTarget");
+    if (!result) return;
+    const messages: Record<string, string> = {
+      saved: "Discord通知先を追加しました。",
+      exists: "このチャンネルは登録済みです。",
+      cancelled: "通知先の登録を中止しました。",
+      bot: "通知先のサーバーとチャンネルを確認できません。連携ボットの参加とチャンネルの閲覧権限を確認してください。",
+    };
+    setTargetMessage(messages[result] ?? "Discord通知先を登録できませんでした。もう一度お試しください。");
+    url.searchParams.delete("discordTarget");
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
+  useEffect(() => {
+    if (!discordUser) return;
+    const controller = new AbortController();
+    async function loadTargets() {
+      try {
+        const {data: {session}} = await supabase.auth.getSession();
+        if (!session || controller.signal.aborted) return;
+        const response = await fetch("/api/discord/webhook/targets", {
+          headers: {Authorization: "Bearer " + session.access_token}, signal: controller.signal,
+        });
+        if (!response.ok || controller.signal.aborted) return;
+        const data = await response.json() as {enabled:boolean; targets:DiscordTarget[]};
+        if (controller.signal.aborted) return;
+        setCustomEnabled(data.enabled);
+        setCustomTargets(data.targets);
+        setDiscordNotifyTarget(value => value !== "channel1" && !data.targets.some(target => target.id === value) ? "none" : value);
+      } catch { /* The existing notification option remains available. */ }
+    }
+    void loadTargets();
+    return () => controller.abort();
+  }, [discordUser, targetRefresh]);
+
+  async function changeDiscordTarget(id?: string) {
+    setTargetBusy(true);
+    setTargetMessage("");
+    try {
+      const {data: {session}} = await supabase.auth.getSession();
+      if (!session) throw new Error();
+      const response = await fetch(
+        id ? "/api/discord/webhook/targets?id=" + encodeURIComponent(id) : "/api/discord/webhook/start",
+        {method:id ? "DELETE" : "POST", headers:{Authorization:"Bearer " + session.access_token}},
+      );
+      if (!response.ok) throw new Error();
+      if (!id) {
+        const url = new URL((await response.json()).url);
+        if (url.origin !== "https://discord.com" || url.pathname !== "/oauth2/authorize") throw new Error();
+        window.location.assign(url.href);
+      } else {
+        setTargetRefresh(prev => prev + 1);
+        setTargetMessage("Discord通知先を削除しました。");
+      }
+    } catch {
+      setTargetMessage(id ? "通知先を削除できませんでした。" : "Discord認証を開始できませんでした。");
+    } finally { setTargetBusy(false); }
+  }
+
 
   const [gameMode, setGameMode] =
     useState<GameMode>("team-bingo");
@@ -64,6 +132,7 @@ export default function Home() {
   const autoJoinHandled = useRef(false);
   useEffect(() => {
 
+    if (new URLSearchParams(window.location.search).get("mode") === "tokuoma") setGameMode("tokuoma");
     const savedName = localStorage.getItem(SAVED_PLAYER_NAME_KEY);
 
     if (savedName) setPlayerName(savedName);
@@ -113,6 +182,7 @@ export default function Home() {
     if (isSigningIn) return;
     setIsSigningIn(true);
         const redirectUrl = new URL("/", window.location.origin);
+    if (gameMode === "tokuoma") redirectUrl.searchParams.set("mode", "tokuoma");
     const joinCode = new URLSearchParams(window.location.search)
       .get("join")?.trim().toUpperCase();
 
@@ -140,6 +210,9 @@ export default function Home() {
     }
         setDiscordUser(null);
     setDiscordNotifyTarget("none");
+    setCustomEnabled(false);
+    setCustomTargets([]);
+    setTargetMessage("");
   }
   function getDiscordAvatarUrl(user: User | null): string | null {
     if (!user) return null;
@@ -271,6 +344,51 @@ export default function Home() {
   return data.user.id;
 }
 
+  async function sendRoomNotification(roomCode: string, mode?: "tokuoma") {
+    if (discordUser && discordNotifyTarget !== "none") {
+      try {
+        const { data: { session } } =
+          await supabase.auth.getSession();
+
+        if (!session) {
+          throw new Error("認証情報を取得できませんでした");
+        }
+
+        const response = await fetch("/api/discord/notify", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({
+            roomCode,
+                mode,
+            target: discordNotifyTarget,
+          }),
+          signal: AbortSignal.timeout(15000),
+        });
+
+        if (!response.ok) {
+          throw new Error("Discord通知に失敗しました");
+        }
+      } catch {
+        alert("ルームは作成されましたが、Discordへの通知に失敗しました。");
+      }
+    }
+  }
+
+  async function enterTokuoma(name: string, code?: string) {
+    await ensureAuthenticated();
+    const { room, status } = await requestTokuomaRoom(code ? { type: "join", code, name } : { type: "create", name });
+    if (!room) {
+      alert(status === 404 ? "そのルームは存在しません。" : status === 409 ? "このルームは満員です。" : "特おまのルームに接続できませんでした。");
+      return;
+    }
+    localStorage.setItem(SAVED_PLAYER_NAME_KEY, name);
+    if (!code) await sendRoomNotification(room.code, "tokuoma");
+    router.push(`/tokuoma?join=${room.code}`);
+  }
+
   async function createRoom() {
     if (busy) return;
 
@@ -284,6 +402,10 @@ export default function Home() {
 
 
     try {
+      if (gameMode === "tokuoma") {
+        await enterTokuoma(normalizedPlayerName);
+        return;
+      }
       const authUserId = await ensureAuthenticated();
 
       for (
@@ -394,35 +516,7 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
 
                savePlayerIdentity(hostPlayer.id, newCode, getDbGameMode());
 
-        if (discordUser && discordNotifyTarget !== "none") {
-          try {
-            const { data: { session } } =
-              await supabase.auth.getSession();
-
-            if (!session) {
-              throw new Error("認証情報を取得できませんでした");
-            }
-
-            const response = await fetch("/api/discord/notify", {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${session.access_token}`,
-              },
-              body: JSON.stringify({
-                roomCode: newCode,
-                target: discordNotifyTarget,
-              }),
-              signal: AbortSignal.timeout(15000),
-            });
-
-            if (!response.ok) {
-              throw new Error("Discord通知に失敗しました");
-            }
-          } catch {
-            alert("ルームは作成されましたが、Discordへの通知に失敗しました。");
-          }
-        }
+        await sendRoomNotification(newCode);
 
         router.push(
 
@@ -454,7 +548,8 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
      async function handleJoinRoom(
     targetRoomCode: string = roomCode,
     targetPlayerName: string = playerName,
-    autoDetectMode: boolean = false
+    autoDetectMode: boolean = false,
+    tokuomaInvite: boolean = false
   ) {
     if (busy || isAuthLoading || isSigningIn) return;
 
@@ -495,6 +590,10 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
     setIsJoining(true);
 
     try {
+      if (tokuomaInvite || (gameMode === "tokuoma" && !autoDetectMode)) {
+        await enterTokuoma(normalizedPlayerName, normalizedRoomCode);
+        return;
+      }
       const authUserId = await ensureAuthenticated();
 
       const {
@@ -766,6 +865,7 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
       .get("join")?.trim().toUpperCase();
 
     if (!code || autoJoinHandled.current) return;
+    const tokuomaInvite = new URLSearchParams(window.location.search).get("mode") === "tokuoma";
 
     autoJoinHandled.current = true;
 
@@ -780,7 +880,7 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
 
     if (!playerName.trim()) return;
 
-    void handleJoinRoom(code, playerName, true);
+    void handleJoinRoom(code, playerName, !tokuomaInvite, tokuomaInvite);
   }, [isAuthLoading, isSigningIn, busy, playerName]);
   function selectMode(
 
@@ -789,7 +889,10 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
   ) {
 
     setGameMode(mode);
-
+    const url = new URL(location.href);
+    if (mode === "tokuoma") url.searchParams.set("mode", mode);
+    else url.searchParams.delete("mode");
+    history.replaceState(history.state, "", url);
     setMenuOpen(false);
 
     setRoomCode("");
@@ -1098,6 +1201,12 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
 
               </button>
 
+              <button type="button" aria-pressed={gameMode === "tokuoma"} onClick={() => selectMode("tokuoma")}
+                style={{ width: "100%", marginTop: 10, padding: "14px 12px", border: gameMode === "tokuoma" ? "2px solid #0f766e" : "1px solid #ddd",
+                  borderRadius: 11, backgroundColor: gameMode === "tokuoma" ? "#edf8f6" : "white", color: "#0f766e", fontWeight: 900, fontSize: 16, textAlign: "left" }}>
+                🎭 特おま
+              </button>
+
               <div style={{ height: 1, backgroundColor: "#eee", margin: "14px 0" }} />
 
               <button
@@ -1232,13 +1341,7 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
 
               color:
 
-                gameMode ===
-
-                "team-bingo"
-
-                  ? "#6a1b9a"
-
-                  : "#e65100",
+                gameMode === "all-battle" ? "#e65100" : "#6a1b9a",
 
               fontWeight: 900,
 
@@ -1274,7 +1377,7 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
 
               ? "4〜8人対応・奇数人数OK"
 
-              : "2人専用・1 VS 1"}
+              : gameMode === "tokuoma" ? "🎭 特おま・2人専用" : "2人専用・1 VS 1"}
 
           </div>
 
@@ -1315,6 +1418,24 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
               <button type="button" onClick={signOutDiscord} style={{ marginTop: 10, border: "1px solid #ccc", borderRadius: 8, background: "white", padding: "8px 12px", cursor: "pointer" }}>
                 Discordからログアウト
               </button>
+              {customEnabled && (
+                <details style={{marginTop:12}}>
+                  <summary>Discord通知先設定</summary>
+                  <p>サーバーのメンバーが選べる通知先を追加します。</p>
+                  <button type="button" disabled={targetBusy} onClick={() => void changeDiscordTarget()}>
+                    Discordで通知先を追加
+                  </button>
+                  <ul>
+                    {customTargets.map(target => <li key={target.id}>
+                      {target.guildName} / #{target.channelName}{" "}
+                      {target.canRemove && <button type="button" disabled={targetBusy} onClick={() => {
+                        if (window.confirm("この通知先を削除しますか？")) void changeDiscordTarget(target.id);
+                      }}>削除</button>}
+                    </li>)}
+                  </ul>
+                </details>
+              )}
+              {targetMessage && <p role="status">{targetMessage}</p>}
             </div>
           ) : (
             <button
@@ -1420,6 +1541,9 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
             >
               <option value="none">通知しない</option>
               <option value="channel1">チービンツール部屋コード貼り付け部屋</option>
+              {customEnabled && customTargets.map(target => <option key={target.id} value={target.id}>
+                {target.guildName} / #{target.channelName}
+              </option>)}
             </select>
                         {!discordUser && (
               <span style={{ fontSize: 12, color: "#666", fontWeight: 400 }}>
@@ -1449,13 +1573,7 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
 
               backgroundColor:
 
-                gameMode ===
-
-                "team-bingo"
-
-                  ? "#6a1b9a"
-
-                  : "#e65100",
+                gameMode === "tokuoma" ? "#0f766e" : gameMode === "all-battle" ? "#e65100" : "#6a1b9a",
 
               color: "white",
 
@@ -1481,7 +1599,7 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
 
                 ? "🎲 部屋を作る"
 
-                : "⚔️ 全員乱闘の部屋を作る"}
+                : gameMode === "tokuoma" ? "🎭 特おまの部屋を作る" : "⚔️ 全員乱闘の部屋を作る"}
 
           </button>
 
@@ -1648,7 +1766,7 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
                           onClick={() => void handleJoinRoom(
   roomCode,
   playerName,
-  inviteRoomCode === roomCode
+  gameMode !== "tokuoma" && inviteRoomCode === roomCode
 )}
 disabled={busy || isAuthLoading || isSigningIn}
 

@@ -1,173 +1,141 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { requestTokuomaRoom } from "../tokuoma/member-client";
+import type { MemberRoom } from "../tokuoma/match-types";
+import FixedObsControls from "./fixed-obs-controls";
+import styles from "./stream.module.css";
+
+type Mode = "team_bingo" | "all_battle" | "tokuoma";
+const roomPattern = /^[A-HJ-NP-Z2-9]{6}$/;
+const cleanCode = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+const cleanMode = (value: string | null): Mode => value === "tokuoma" || value === "all_battle" ? value : "team_bingo";
 
 export default function StreamLauncherPage() {
-  const [roomCode, setRoomCode] = useState("");
-  const [copied, setCopied] = useState(false);
+  return <Suspense fallback={<main className={styles.page}>配信者用ページを読み込み中…</main>}><StreamLauncher /></Suspense>;
+}
 
-  const normalized = roomCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
-  const ready = normalized.length === 6;
-  const streamPath = `/room/${normalized}/stream`;
+function StreamLauncher() {
+  const params = useSearchParams();
+  const [roomCode, setRoomCode] = useState(() => cleanCode(params.get("room") ?? ""));
+  const [mode, setMode] = useState<Mode>(() => cleanMode(params.get("mode")));
+  const [feedback, setFeedback] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const [lookup, setLookup] = useState<{ code: string; room: MemberRoom | null } | null>(null);
+  const ready = roomPattern.test(roomCode);
+  const isTokuoma = mode === "tokuoma";
+  const tokuoma = lookup?.code === roomCode ? lookup.room : null;
+  const streamPath = !ready ? null : isTokuoma
+    ? (tokuoma?.streamToken ? `/tokuoma/watch/${tokuoma.streamToken}` : null)
+    : `/${mode === "all_battle" ? "battle" : "room"}/${roomCode}/stream`;
 
-  function openStream() {
-    if (!ready) return;
-    window.open(streamPath, "_blank", "noopener,noreferrer");
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem("teamBingoStreamReturn");
+      if (!saved) return;
+      sessionStorage.removeItem("teamBingoStreamReturn");
+      if (params.has("mode") || params.has("room")) return;
+      const draft = JSON.parse(saved) as { mode?: string; roomCode?: string };
+      setMode(cleanMode(draft.mode ?? null));
+      setRoomCode(cleanCode(draft.roomCode ?? ""));
+    } catch { /* The launcher can be used without browser storage. */ }
+  }, [params]);
+
+  useEffect(() => {
+    if (!isTokuoma || !roomPattern.test(roomCode)) return;
+    const request = new AbortController();
+    void requestTokuomaRoom(undefined, roomCode, request.signal).then(result => {
+      if (!request.signal.aborted) setLookup({ code: roomCode, room: result.room });
+    }).catch(() => {
+      if (!request.signal.aborted) setLookup({ code: roomCode, room: null });
+    });
+    return () => request.abort();
+  }, [isTokuoma, roomCode, refresh]);
+
+  async function setTokuomaStream(enabled: boolean) {
+    if (!ready || busy) return;
+    setBusy(true);
+    setFeedback("");
+    try {
+      const latest = await requestTokuomaRoom(undefined, roomCode);
+      if (latest.status === 401) { setFeedback("Discordにログインしてからお試しください。"); return; }
+      if (!latest.room || latest.room.yourSeat !== 0) { setFeedback("特おまは対象の部屋のホストだけが配信できます。"); return; }
+      if (enabled && (!latest.room.view || latest.room.view.phase === "finished")) {
+        setFeedback("2人が揃ってから、対戦が終了するまでに配信を開始してください。"); return;
+      }
+      const response = await requestTokuomaRoom({ type: "setStream", code: roomCode, version: latest.room.version, enabled });
+      if (!response.room) { setFeedback("配信設定を更新できませんでした。もう一度お試しください。"); return; }
+      setLookup({ code: roomCode, room: response.room });
+      setRefresh(value => value + 1);
+      setFeedback(enabled ? "配信画面を有効にしました。" : "配信画面を停止しました。");
+    } catch { setFeedback("配信設定を更新できませんでした。"); }
+    finally { setBusy(false); }
   }
-
 
   async function copyStreamUrl() {
-    if (!ready) return;
+    if (!streamPath) return;
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}${streamPath}`);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-      window.alert("コピーできませんでした。ブラウザの権限を確認してください。");
-    }
+      await navigator.clipboard.writeText(new URL(streamPath, window.location.origin).href);
+      setFeedback("部屋専用URLをコピーしました。");
+    } catch { setFeedback("コピーできませんでした。配信画面を開いてURLをコピーしてください。"); }
   }
 
-  return (
-    <main
-      style={{
-        minHeight: "100vh",
-        background: "linear-gradient(180deg, #f8f3ff 0%, #ffffff 55%)",
-        padding: "28px 16px",
-        boxSizing: "border-box",
-        fontFamily: "Arial, Helvetica, sans-serif",
-      }}
-    >
-      <section
-        style={{
-          width: "min(100%, 620px)",
-          margin: "40px auto",
-          background: "white",
-          border: "1px solid #e3d8ec",
-          borderRadius: 22,
-          padding: "28px",
-          boxSizing: "border-box",
-          boxShadow: "0 14px 40px rgba(72, 30, 95, 0.10)",
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => window.location.assign("/")}
-          style={{ border: "none", background: "transparent", padding: 0, color: "#6a1b9a", fontWeight: 900, cursor: "pointer" }}
-        >
-          ← トップへ戻る
-        </button>
+  return <main className={styles.page}>
+    <section className={styles.card}>
+      <Link href="/" className={styles.back}>← トップへ戻る</Link>
+      <header className={styles.header}>
+        <span aria-hidden="true" className={styles.icon}>📺</span>
+        <h1>配信者用ページ</h1>
+        <p className={styles.brand}>TEAM BINGO ONLINE</p>
+        <p>どのモードも、ここから配信画面を開いたりOBSの配信先を切り替えたりできます。</p>
+      </header>
 
-        <div style={{ textAlign: "center", marginTop: 26 }}>
-          <div style={{ fontSize: 44 }}>📺</div>
-          <h1 style={{ margin: "8px 0 4px", fontSize: "clamp(26px, 6vw, 38px)" }}>配信者用ページ</h1>
-          <div style={{ color: "#6a1b9a", fontWeight: 1000, letterSpacing: 1 }}>TEAM BINGO ONLINE</div>
-          <p style={{ color: "#666", lineHeight: 1.7, marginTop: 14 }}>
-            ルームコードを入力すると、その部屋専用のOBS配信画面を開けます。
-          </p>
-        </div>
-
-        <label style={{ display: "grid", gap: 8, marginTop: 30, fontWeight: 900 }}>
-          ルームコード
-          <input
-            value={roomCode}
-            onChange={(e) => {
-              setRoomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6));
-              setCopied(false);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") openStream();
-            }}
-            placeholder="例：SBDV3N"
-            maxLength={6}
-            autoCapitalize="characters"
-            style={{
-              width: "100%",
-              boxSizing: "border-box",
-              padding: "16px",
-              border: "2px solid #cdb5dc",
-              borderRadius: 12,
-              fontSize: 22,
-              fontWeight: 900,
-              textAlign: "center",
-              letterSpacing: 4,
-              textTransform: "uppercase",
-            }}
-          />
+      <section className={styles.room} aria-label="配信する部屋">
+        <label>ゲームモード
+          <select value={mode} disabled={busy} onChange={event => {
+            setMode(cleanMode(event.target.value)); setFeedback(""); setLookup(null);
+          }}>
+            <option value="team_bingo">🎲 チームビンゴ</option>
+            <option value="all_battle">⚔️ 全員乱闘</option>
+            <option value="tokuoma">🎭 特おま</option>
+          </select>
         </label>
-
-        <button
-          type="button"
-          onClick={openStream}
-          disabled={!ready}
-          style={{
-            width: "100%",
-            marginTop: 16,
-            padding: "17px 20px",
-            border: "none",
-            borderRadius: 12,
-            background: "#6a1b9a",
-            color: "white",
-            fontSize: 18,
-            fontWeight: 1000,
-            cursor: ready ? "pointer" : "default",
-            opacity: ready ? 1 : 0.45,
-          }}
-        >
-          📺 この部屋の配信画面を開く
-        </button>
-
-
-        {ready && (
-          <div
-            style={{
-              marginTop: 20,
-              padding: 16,
-              borderRadius: 12,
-              background: "#f6f0fa",
-              border: "1px solid #dfcde9",
-              lineHeight: 1.7,
-            }}
-          >
-            <div style={{ fontWeight: 1000, color: "#4a126d" }}>OBSブラウザソース用</div>
-            <div style={{ marginTop: 5, fontFamily: "monospace", fontSize: 13, wordBreak: "break-all", color: "#555" }}>
-              {streamPath}
-            </div>
-            <div style={{ marginTop: 8, fontSize: 13, color: "#777" }}>OBSでは幅1920・高さ1080で使用します。</div>
-            <button
-              type="button"
-              onClick={() => void copyStreamUrl()}
-              style={{
-                marginTop: 12,
-                padding: "10px 14px",
-                borderRadius: 9,
-                border: "1px solid #cdb5dc",
-                background: "white",
-                color: "#6a1b9a",
-                fontWeight: 900,
-                cursor: "pointer",
-              }}
-            >
-              {copied ? "✓ URLをコピーしました" : "📋 OBS用URLをコピー"}
-            </button>
-          </div>
-        )}
-
-        <div style={{ marginTop: 26, paddingTop: 22, borderTop: "1px solid #e3d8ec" }}>
-          <h2 style={{ margin: "0 0 12px", color: "#4a126d", fontSize: 21 }}>OBSへの追加方法</h2>
-          <ol style={{ paddingLeft: 23, margin: 0, color: "#444", lineHeight: 1.9 }}>
-            <li>上の欄に6文字のルームコードを入力します。</li>
-            <li>「OBS用URLをコピー」を押します。</li>
-            <li>OBSの「ソース」欄で「＋」→「ブラウザ」を選びます。</li>
-            <li>ブラウザソースの「URL」にコピーしたアドレスを貼り付けます。</li>
-            <li>幅を「1920」、高さを「1080」に設定して「OK」を押します。</li>
-            <li>ゲーム映像のソースより上にブラウザソースを配置します。</li>
-          </ol>
-          <div style={{ marginTop: 14, padding: 12, borderRadius: 10, background: "#faf7fc", color: "#555", fontSize: 14, lineHeight: 1.7 }}>
-            <strong>推奨設定：</strong>幅 1920 × 高さ 1080（16:9）。配信画面はゲーム映像を重ねられるよう背景が透明になっています。
-            OBSではゲーム映像の上に重ねて使用してください。
-          </div>
-        </div>
+        <label>ルームコード
+          <input value={roomCode} disabled={busy} onChange={event => {
+            setRoomCode(cleanCode(event.target.value)); setFeedback(""); setLookup(null);
+          }} placeholder="例：SBDV3N" maxLength={6} autoCapitalize="characters" autoComplete="off"
+            spellCheck={false} className={styles.code} />
+        </label>
       </section>
-    </main>
-  );
+
+      <FixedObsControls roomCode={roomCode} mode={mode} ready={ready} refresh={refresh} onSelect={() => setRefresh(value => value + 1)} />
+
+      <section className={styles.panel}>
+        <h2>部屋専用の配信画面</h2>
+        <p>この部屋だけを映すときや、ブラウザーで表示を確認するときに使えます。</p>
+        {isTokuoma && !streamPath && <p>特おまは、2人が揃えばホストの操作だけで開始できます。</p>}
+        <div className={styles.actions}>
+          {streamPath && <a className={styles.primary} href={streamPath} target="_blank" rel="noreferrer">📺 配信画面を開く</a>}
+          {streamPath && <button type="button" onClick={() => void copyStreamUrl()}>部屋専用URLをコピー</button>}
+          {isTokuoma && <button type="button" className={!streamPath ? styles.primary : undefined} disabled={!ready || busy}
+            onClick={() => void setTokuomaStream(!streamPath)}>{streamPath ? "配信画面を停止" : "配信画面を有効にする"}</button>}
+          {!isTokuoma && !ready && <p>6文字のルームコードを入力すると、配信画面を開けます。</p>}
+        </div>
+        {feedback && <p role="status" className={styles.feedback}>{feedback}</p>}
+      </section>
+
+      <details className={styles.panel}>
+        <summary>OBSへの追加方法</summary>
+        <ol className={styles.instructions}>
+          <li>固定URL（おすすめ）か、部屋専用URLをコピーします。</li>
+          <li>OBSの「ソース」欄で「＋」→「ブラウザ」を選び、URLを貼り付けます。</li>
+          <li>幅を「1920」、高さを「1080」にして、ゲーム映像より上に配置します。</li>
+          <li>固定URLなら、次回からはこのページで部屋を指定して「このルームを配信する」を押すだけです。</li>
+        </ol>
+      </details>
+    </section>
+  </main>;
 }

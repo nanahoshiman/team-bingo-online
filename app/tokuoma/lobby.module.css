@@ -1,0 +1,52 @@
+.shell { min-height: 100vh; padding: 20px; background: linear-gradient(180deg, #f8f9fc, #eef1f6); color: #222; }
+.panel { width: 100%; max-width: 620px; box-sizing: border-box; margin: 0 auto; padding: 28px 24px; border-radius: 22px; background: white; box-shadow: 0 12px 32px #0000001f; }
+.heading { text-align: center; }
+.heading div { margin-top: 4px; color: #0f766e; font-size: 16px; font-weight: 900; }
+.heading h1 { margin: 0; font-size: clamp(24px, 6.4vw, 36px); font-weight: 700; line-height: 1.4; }
+.heading p { margin-top: 4px; color: #444; font-size: 13px; font-weight: 800; }
+.notice { margin-top: 16px; color: #6a1b9a; font-weight: 800; }
+.entry { margin-top: 26px; display: grid; gap: 14px; }
+.entry label { display: grid; gap: 7px; font-weight: 900; }
+.entry input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; padding: 14px 15px; border: 1px solid #bbb; border-radius: 10px; font-size: 17px; background: white; }
+.primary, .joinButton { padding: 13px 16px; border: none; border-radius: 12px; background: #6a1b9a; color: white; font-size: 16px; font-weight: 900; cursor: pointer; }
+.primary:disabled, .joinButton:disabled { opacity: .55; cursor: not-allowed; }
+.join { padding: 18px; border: 2px solid #c7d9f7; border-radius: 14px; background: #f3f7ff; }
+.joinButton { width: 100%; margin-top: 14px; background: #0d47a1; }
+.roomCode { display: block; width: 100%; margin-top: 26px; padding: 16px 12px; border: 2px solid #0f766e; border-radius: 14px; text-align: center; background: #edf8f6; color: #575757; font-size: 14px; font-weight: 900; cursor: pointer; }
+.roomCode strong { display: block; color: #0f766e; font-size: clamp(28px, 9vw, 42px); font-weight: 900; letter-spacing: .08em; }
+.roomCode small { display: block; margin-top: 2px; font-size: 11px; font-weight: 700; }
+.playerHeading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 24px 0 12px; }
+.playerHeading h2 { font-size: 20px; }
+.playerHeading span { padding: 7px 11px; border-radius: 999px; background: #e5f3ef; color: #0f766e; font-size: 14px; font-weight: 900; white-space: nowrap; }
+.playerList { display: grid; gap: 10px; }
+.player { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid #ddd; border-radius: 12px; background: #fafafa; padding: 13px 12px; font-weight: 800; }
+.player[data-self="true"] { border: 2px solid #0f766e; background: #f3faf8; }
+.identity { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.avatar { display: grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; background: #e5e7eb; object-fit: cover; }
+.host { flex-shrink: 0; color: #996300; font-size: 13px; white-space: nowrap; }
+.wait { margin-top: 18px; padding: 12px; border-radius: 10px; background: #fff6df; color: #8a5a00; text-align: center; font-weight: 800; }
+.waitButton { width: 100%; margin-top: 22px; padding: 15px 12px; border-radius: 12px; background: #0f766e; color: white; font-size: 18px; font-weight: 900; opacity: .5; cursor: not-allowed; }
+.exit { display: block; width: 100%; margin-top: 14px; padding: 12px; border: 1px solid #d32f2f; border-radius: 12px; color: #b91c1c; text-align: center; font-weight: 900; }
+.match { display: grid; gap: 16px; margin-top: 24px; }
+.fighters { min-width: 0; padding: 12px; border: 1px solid #e3d8ec; border-radius: 14px; background: #faf7fc; overflow-wrap: anywhere; }
+@media (max-width: 420px) { .shell { padding: 12px; } .panel { padding: 22px 16px; } }
+
+.fighterLabel { display: inline-flex; gap: 6px; align-items: center; vertical-align: middle; }
+.fighterLabel img { flex-shrink: 0; }
+
+.rosters { display: grid; gap: 12px; }
+.fighters[data-self="true"] { border-color: #b7d9d3; background: #f3faf8; }
+.rosterTitle { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-weight: 900; }
+.rosterTitle span { color: #4d4d4d; font-size: 14px; font-weight: 700; }
+.rosterHelp { margin-top: 8px; font-size: 14px; font-weight: 800; }
+.rosterLine { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(3px, 1vw, 8px); margin: 8px 0; }
+.rosterLine li { display: flex; min-width: 0; }
+.fighterCard { display: flex; width: 100%; min-height: 56px; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px; padding: 6px 2px; border: 1px solid #ded3e7; border-radius: 8px; background: white; color: #222; text-align: center; }
+.fighterCard .fighterLabel { display: flex; flex-direction: column; gap: 4px; width: 100%; font-size: clamp(10px, 2.7vw, 13px); font-weight: 750; line-height: 1.15; overflow-wrap: anywhere; }
+button.fighterCard:not(:disabled) { cursor: pointer; }
+button.fighterCard:disabled:not([aria-pressed="true"]) { opacity: .65; cursor: not-allowed; }
+button.fighterCard[aria-pressed="true"] { border-color: #0f766e; background: #dff4ef; box-shadow: inset 0 0 0 1px #0f766e; }
+button.fighterCard:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }
+.leadBadge { padding: 1px 2px; border-radius: 4px; background: #0f766e; color: white; font-size: 10px; font-weight: 800; white-space: nowrap; }
+.rosterActions { display: grid; justify-items: start; gap: 5px; margin-top: 10px; }
+.rosterActions p { font-size: 13px; }
