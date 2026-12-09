@@ -128,7 +128,7 @@ async function main() {
   const server=spawn(process.execPath,["--require",setup,"node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p",String(port)],{
     env:{...process.env,NEXT_TELEMETRY_DISABLED:"1",NEXT_PUBLIC_SUPABASE_URL:"http://127.0.0.1:54321",
       NEXT_PUBLIC_SUPABASE_ANON_KEY:"local-test-only",SUPABASE_SECRET_KEY:"sb_secret_fixture",SUPABASE_SERVICE_ROLE_KEY:"",
-      DISCORD_CUSTOM_NOTIFICATIONS:"true",DISCORD_NOTIFICATION_BOT_TOKEN:"fixture",DISCORD_CLIENT_ID:"123456789123456789",
+      DISCORD_CUSTOM_NOTIFICATIONS:"true",DISCORD_NOTIFICATION_BOT_TOKEN:"fixture",DISCORD_NOTIFICATION_BOT_CLIENT_ID:"523456789123456789",DISCORD_CLIENT_ID:"123456789123456789",
       DISCORD_CLIENT_SECRET:"fixture",DISCORD_NOTIFICATION_REDIRECT_URI:`https://localhost:${port}/api/discord/webhook/callback`,
       DISCORD_NOTIFICATION_ENCRYPTION_KEY:"a".repeat(64),DISCORD_WEBHOOK_URL:"https://discord.com/api/webhooks/legacy"},
     stdio:"inherit",
@@ -156,6 +156,13 @@ async function main() {
     result(await callback("A".repeat(43),"valid"),"saved");
     result(await callback("A".repeat(43),"valid"),"invalid");
     const list = await (await request("/api/discord/webhook/targets",{headers:headers("valid")})).json();
+    const install = new URL(list.installUrl);
+    assert.equal(install.origin, "https://discord.com");
+    assert.equal(install.pathname, "/oauth2/authorize");
+    assert.deepEqual(Object.fromEntries(install.searchParams), {
+      client_id:"523456789123456789", scope:"bot", permissions:"1024", integration_type:"0",
+    });
+    assert.equal((await request("/api/discord/webhook/targets",{headers:headers("bad")})).status,401);
     assert.deepEqual(list.targets,[{id:"22345678-1234-4123-8123-123456789abc",guildName:"Fixture Guild",channelName:"fixture-channel",canRemove:true}]);
     assert.deepEqual((await (await request("/api/discord/webhook/targets",{headers:headers("departed")})).json()).targets,[]);
     assert.equal((await notify("channel1")).status,200);

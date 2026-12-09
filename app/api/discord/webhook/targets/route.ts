@@ -1,8 +1,16 @@
 import { NextResponse } from "next/server";
-import { adminDatabase, currentMember, notificationEnabled, notificationUser, storedWebhook, targetPattern } from "@/lib/discord-notification-store";
+import { adminDatabase, currentMember, notificationEnabled, notificationUser, storedWebhook, snowflakePattern, targetPattern } from "@/lib/discord-notification-store";
 
 const response = (data: unknown, status = 200) => NextResponse.json(data, { status, headers:{"Cache-Control":"no-store"} });
 const unavailable = () => response({error:"通知先を確認できませんでした"},503);
+function notificationBotInstallUrl() {
+  const id = process.env.DISCORD_NOTIFICATION_BOT_CLIENT_ID ?? "";
+  if (!snowflakePattern.test(id)) return null;
+  const url = new URL("https://discord.com/oauth2/authorize");
+  // Server installation and channel visibility only: messages are sent via approved webhooks.
+  url.search = new URLSearchParams({ client_id: id, scope: "bot", permissions: "1024", integration_type: "0" }).toString();
+  return url.href;
+}
 export async function GET(request: Request) {
   if (!notificationEnabled()) return response({enabled:false, targets:[]});
   try {
@@ -18,7 +26,7 @@ export async function GET(request: Request) {
         if (await currentMember(id,user.discordId)) allowed.add(id);
       }));
     }
-    return response({enabled:true,targets:data.filter(row => allowed.has(row.guild_id)).map(row => ({
+    return response({enabled:true, installUrl:notificationBotInstallUrl(), targets:data.filter(row => allowed.has(row.guild_id)).map(row => ({
       id:row.id, guildName:row.guild_name, channelName:row.channel_name, canRemove:row.registered_by === user.userId,
     }))});
   } catch { return unavailable(); }

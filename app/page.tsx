@@ -62,6 +62,7 @@ export default function Home() {
   const [discordNotifyTarget, setDiscordNotifyTarget] = useState("none");
   const [customTargets, setCustomTargets] = useState<DiscordTarget[]>([]);
   const [customEnabled, setCustomEnabled] = useState(false);
+  const [botInstallUrl, setBotInstallUrl] = useState<string | null>(null);
   const [targetBusy, setTargetBusy] = useState(false);
   const [targetMessage, setTargetMessage] = useState("");
   const [targetRefresh, setTargetRefresh] = useState(0);
@@ -73,7 +74,7 @@ export default function Home() {
       saved: "Discord通知先を追加しました。",
       exists: "このチャンネルは登録済みです。",
       cancelled: "通知先の登録を中止しました。",
-      bot: "通知先のサーバーとチャンネルを確認できません。連携ボットの参加とチャンネルの閲覧権限を確認してください。",
+      bot: "通知先を確認できません。先に通知Botをサーバーに追加し、そのチャンネルを閲覧できるか確認してください。",
     };
     setTargetMessage(messages[result] ?? "Discord通知先を登録できませんでした。もう一度お試しください。");
     url.searchParams.delete("discordTarget");
@@ -90,9 +91,10 @@ export default function Home() {
           headers: {Authorization: "Bearer " + session.access_token}, signal: controller.signal,
         });
         if (!response.ok || controller.signal.aborted) return;
-        const data = await response.json() as {enabled:boolean; targets:DiscordTarget[]};
+        const data = await response.json() as {enabled:boolean; targets:DiscordTarget[]; installUrl?:string | null};
         if (controller.signal.aborted) return;
         setCustomEnabled(data.enabled);
+        setBotInstallUrl(data.installUrl ?? null);
         setCustomTargets(data.targets);
         setDiscordNotifyTarget(value => value !== "channel1" && !data.targets.some(target => target.id === value) ? "none" : value);
       } catch { /* The existing notification option remains available. */ }
@@ -211,6 +213,7 @@ export default function Home() {
         setDiscordUser(null);
     setDiscordNotifyTarget("none");
     setCustomEnabled(false);
+    setBotInstallUrl(null);
     setCustomTargets([]);
     setTargetMessage("");
   }
@@ -1421,10 +1424,16 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
               {customEnabled && (
                 <details style={{marginTop:12}}>
                   <summary>Discord通知先設定</summary>
-                  <p>サーバーのメンバーが選べる通知先を追加します。</p>
+                  <p>Discordで権限を持つ人が、サーバーのメンバー向けの通知先を追加できます。</p>
+                  {botInstallUrl && <div style={{ margin: "8px 0 12px" }}>
+                    <a href={botInstallUrl} target="_blank" rel="noopener noreferrer"
+                      style={{ color: "#434cb8", textDecoration: "underline", fontWeight: 700 }}>① 通知Botをサーバーに追加</a>
+                    <p>サーバーごとに初回だけ。サーバーを管理できる人が追加してください。</p>
+                  </div>}
                   <button type="button" disabled={targetBusy} onClick={() => void changeDiscordTarget()}>
-                    Discordで通知先を追加
+                    {botInstallUrl ? "② Discordで通知先チャンネルを追加" : "Discordで通知先を追加"}
                   </button>
+                  <p>通知するチャンネルをDiscordで選んで承認してください。ウェブフックの管理権限が必要です。</p>
                   <ul>
                     {customTargets.map(target => <li key={target.id}>
                       {target.guildName} / #{target.channelName}{" "}
