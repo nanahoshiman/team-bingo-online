@@ -16,6 +16,18 @@ const SAVED_PLAYER_NAME_KEY = "teamBingoPlayerName";
 
 const HIDE_ROOM_NOTICE_KEY = "teamBingoHideRoomNoticeV1";
 
+const discordSetupActionStyle = {
+  display: "inline-block",
+  maxWidth: "100%",
+  padding: "10px 0",
+  color: "#434cb8",
+  fontWeight: 700,
+  lineHeight: 1.5,
+  textDecoration: "underline",
+  textUnderlineOffset: "0.15em",
+  textAlign: "start",
+} as const;
+
 type DiscordTarget = { id: string; guildName: string; channelName: string; canRemove: boolean };
 
 type GameMode = "team-bingo" | "all-battle" | "tokuoma";
@@ -1427,13 +1439,21 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
                   <p>Discordで権限を持つ人が、サーバーのメンバー向けの通知先を追加できます。</p>
                   {botInstallUrl && <div style={{ margin: "8px 0 12px" }}>
                     <a href={botInstallUrl} target="_blank" rel="noopener noreferrer"
-                      style={{ color: "#434cb8", textDecoration: "underline", fontWeight: 700 }}>① 通知Botをサーバーに追加</a>
+                      style={discordSetupActionStyle}>① 通知Botをサーバーに追加</a>
                     <p>サーバーごとに初回だけ。サーバーを管理できる人が追加してください。</p>
                   </div>}
-                  <button type="button" disabled={targetBusy} onClick={() => void changeDiscordTarget()}>
-                    {botInstallUrl ? "② Discordで通知先チャンネルを追加" : "Discordで通知先を追加"}
-                  </button>
-                  <p>通知するチャンネルをDiscordで選んで承認してください。ウェブフックの管理権限が必要です。</p>
+                  <div style={{ margin: "8px 0 12px" }}>
+                    <button type="button" disabled={targetBusy} onClick={() => void changeDiscordTarget()}
+                      style={{
+                        ...discordSetupActionStyle,
+                        border: 0, background: "transparent", fontFamily: "inherit", fontSize: "inherit",
+                        cursor: targetBusy ? "default" : "pointer",
+                        opacity: targetBusy ? 0.65 : 1,
+                      }}>
+                      {botInstallUrl ? "② Discordで通知先チャンネルを追加" : "Discordで通知先を追加"}
+                    </button>
+                    <p>通知するチャンネルをDiscordで選んで承認してください。ウェブフックの管理権限が必要です。</p>
+                  </div>
                   <ul>
                     {customTargets.map(target => <li key={target.id}>
                       {target.guildName} / #{target.channelName}{" "}
