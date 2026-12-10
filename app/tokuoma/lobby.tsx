@@ -138,9 +138,9 @@ export default function TokuomaLobby({ invite }: { invite: string }) {
         <button className={styles.joinButton} disabled={busy || !name.trim() || !signedIn || !roomPattern.test(code)} onClick={() => void send({ type: "join", code, name: name.trim() })}>🔑 この部屋に参加する</button>
       </div>
     </section> : <>
-      <button type="button" className={styles.roomCode} aria-label={`ルームコード ${room.code}、招待URLをコピー`} onClick={async () => {
-        try { await navigator.clipboard.writeText(`${location.origin}/?mode=tokuoma&join=${room.code}`); setMessage("招待URLをコピーしました。"); }
-        catch { setMessage("相手にルームコードを伝えてください。"); }
+      <button type="button" className={styles.roomCode} aria-label={`ルームコード ${room.code} をコピー`} onClick={async () => {
+        try { await navigator.clipboard.writeText(room.code); setMessage("ルームコードをコピーしました。"); }
+        catch { setMessage("ルームコードをコピーできませんでした。"); }
       }}>
         <span>ルームコード</span>
         <strong>{room.code}</strong>
