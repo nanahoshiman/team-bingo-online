@@ -90,7 +90,7 @@ function StreamLauncher() {
         <span aria-hidden="true" className={styles.icon}>📺</span>
         <h1>配信者用ページ</h1>
         <p className={styles.brand}>TEAM BINGO ONLINE</p>
-        <p>どのモードも、ここから配信画面を開いたりOBSの配信先を切り替えたりできます。</p>
+        <p>ここは配信の操作用です。OBSのブラウザソースには、このページではなく下の「OBS用固定URL」を貼り付けてください。</p>
       </header>
 
       <section className={styles.room} aria-label="配信する部屋">

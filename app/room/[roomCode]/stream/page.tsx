@@ -217,7 +217,6 @@ export default function StreamPage() {
   const searchParams = useSearchParams();
   const roomCode = String(params.roomCode ?? "").toUpperCase();
 
-  const transparent = searchParams.get("transparent") === "1";
   const showMembers = searchParams.get("members") !== "0";
 
   const [players, setPlayers] = useState<Player[]>([]);
@@ -325,7 +324,7 @@ export default function StreamPage() {
   const bluePicks = readyPicks.filter((pick) => pick.team === "blue");
 
   if (loading) {
-    return <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: transparent ? "transparent" : "#111", color: "white", fontSize: 28, fontWeight: 900 }}>読み込み中...</main>;
+    return <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "transparent", color: "white", fontSize: 28, fontWeight: 900 }}>読み込み中...</main>;
   }
 
   return (
