@@ -49,3 +49,95 @@ button.fighterCard:focus-visible { outline: 2px solid #0f766e; outline-offset: 2
 .leadBadge { padding: 1px 2px; border-radius: 4px; background: #0f766e; color: white; font-size: 10px; font-weight: 800; white-space: nowrap; }
 .rosterActions { display: grid; justify-items: start; gap: 5px; margin-top: 10px; }
 .rosterActions p { font-size: 13px; }
+
+.finalResult { margin-top: 22px; }
+
+.resultCard {
+  --result-accent: #8cf1db;
+  --result-edge: #55bba5;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  box-sizing: border-box;
+  padding: clamp(16px, 4vw, 30px);
+  border: 2px solid var(--result-edge);
+  border-radius: 20px;
+  background: radial-gradient(ellipse at 50% 0%, #234c55 0%, #132838 55%, #0c1524 100%);
+  box-shadow: 0 10px 32px #111c3c55;
+  color: #fff;
+  text-align: center;
+}
+
+.resultCard[data-final="true"] {
+  --result-accent: #ffe29b;
+  --result-edge: #edb64c;
+  background: radial-gradient(ellipse at 50% 0%, #6a436c 0%, #302346 55%, #17152d 100%);
+}
+
+.resultLabel {
+  display: inline-block;
+  padding: 4px 13px;
+  border: 1px solid var(--result-edge);
+  border-radius: 999px;
+  color: var(--result-accent);
+  font-size: clamp(12px, 3.2vw, 16px);
+  font-weight: 900;
+  letter-spacing: .12em;
+}
+
+.resultCard h2 {
+  margin: 7px 0 0;
+  color: #fff;
+  font-size: clamp(24px, 6.6vw, 46px);
+  line-height: 1.14;
+  font-weight: 950;
+  overflow-wrap: anywhere;
+  text-shadow: 0 3px 0 #0b142c, 0 0 18px var(--result-edge);
+}
+
+.resultDetail {
+  margin-top: 9px;
+  color: var(--result-accent);
+  font-size: clamp(14px, 4.1vw, 23px);
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+
+.resultFlash {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  pointer-events: none;
+}
+
+.resultFlash .resultCard {
+  width: min(100%, 560px);
+  animation: result-pop 360ms cubic-bezier(.17,.7,.3,1.25) both;
+}
+
+.resultFlash .resultCard::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  background: linear-gradient(112deg, transparent 32%, #ffffff30 50%, transparent 68%);
+  animation: result-glint 800ms 100ms ease-out both;
+}
+
+@keyframes result-pop {
+  from { opacity: 0; transform: translateY(18px) scale(.86); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes result-glint {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .resultFlash .resultCard { animation: none; }
+  .resultFlash .resultCard::after { content: none; }
+}

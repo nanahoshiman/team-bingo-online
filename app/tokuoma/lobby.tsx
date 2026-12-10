@@ -30,6 +30,56 @@ function discordAvatar(value: unknown): string | null {
   } catch { return null; }
 }
 
+type MatchView = NonNullable<MemberRoom["view"]>;
+
+function ResultCallout({ title, name, detail, final }: { title: string; name: string; detail: string; final: boolean }) {
+  return <div className={styles.resultCard} data-final={final}>
+    <p className={styles.resultLabel}>{final && <span aria-hidden="true">🏆 </span>}{title}</p>
+    <h2>{name}の勝利！</h2>
+    <p className={styles.resultDetail}>{detail}</p>
+  </div>;
+}
+
+function ResultFlash({ title, name, detail, final }: Parameters<typeof ResultCallout>[0]) {
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const timeout = setTimeout(() => setVisible(false), final ? 4200 : 2100);
+    return () => clearTimeout(timeout);
+  }, [final]);
+  return <div role="status" aria-atomic="true" className={visible ? styles.resultFlash : undefined}>
+    {visible && <ResultCallout title={title} name={name} detail={detail} final={final} />}
+  </div>;
+}
+
+function MatchResults({ players, view }: { players: MemberRoom["players"]; view: MatchView }) {
+  // A reloaded room shows the summary, but doesn't celebrate a past round again.
+  const [initialCount] = useState(view.history.length);
+  const latest = view.history.at(-1);
+  const champion = view.phase === "finished" ? view.winner : null;
+  const wins = view.history.reduce((score, result) => {
+    score[result.winner] += 1;
+    return score;
+  }, [0, 0]);
+  const playerName = (seat: TokuomaSeat) => players[seat]?.name ?? `プレイヤー ${seat + 1}`;
+  const final = champion === null ? null : {
+    title: "特おま セット勝者",
+    name: playerName(champion),
+    detail: `ゲーム勝数 ${wins[champion]} − ${wins[champion === 0 ? 1 : 0]}`,
+    final: true,
+  };
+  const flash = latest && view.history.length > initialCount && (final ?? {
+    title: `第${latest.round}戦 WIN!`,
+    name: playerName(latest.winner),
+    detail: `残り ${latest.winnerStocks} ストック`,
+    final: false,
+  });
+
+  return <>
+    {final && <div className={styles.finalResult}><ResultCallout {...final} /></div>}
+    {flash && <ResultFlash key={view.history.length} {...flash} />}
+  </>;
+}
+
 export default function TokuomaLobby({ invite }: { invite: string }) {
   const [room, setRoom] = useState<MemberRoom | null>(null);
   const [code, setCode] = useState(codeText(invite));
@@ -145,6 +195,7 @@ export default function TokuomaLobby({ invite }: { invite: string }) {
         <span>ルームコード</span>
         <strong>{room.code}</strong>
       </button>
+      {view && <MatchResults key={room.code} players={room.players} view={view} />}
       <div className={styles.playerHeading}>
         <h2>参加者</h2>
         <span>{playerCount} / 2人</span>
@@ -223,7 +274,6 @@ export default function TokuomaLobby({ invite }: { invite: string }) {
             </div>
           </>}
         </section>}
-        {view.phase === "finished" && view.winner !== null && <p className="text-xl font-bold">{room.players[view.winner]?.name}の勝利！</p>}
         {view.history.length > 0 && <ol className="list-inside list-decimal">{view.history.map(round =>
           <li key={round.round}>{room.players[round.winner]?.name}の勝ち（残り{round.winnerStocks}）</li>
         )}</ol>}
