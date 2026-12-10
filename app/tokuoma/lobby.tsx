@@ -208,7 +208,7 @@ export default function TokuomaLobby({ invite }: { invite: string }) {
         </section>}
         {view.phase === "fight" && <section className="space-y-2">
           <h2 className="font-bold">第{view.round}戦の結果</h2>
-          {!readyResult ? <div className="flex flex-wrap gap-2">{([0, 1] as const).map(seat =>
+          {room.yourSeat !== 0 ? <p>ホストが勝敗を登録するまでお待ちください。</p> : !readyResult ? <div className="flex flex-wrap gap-2">{([0, 1] as const).map(seat =>
             <button className={button} disabled={busy} key={seat} onClick={() => setResultDraft({ winner: seat, stocks: 1, round: view.round })}>
               {room.players[seat]?.name}の勝ち
             </button>)}</div> : <>

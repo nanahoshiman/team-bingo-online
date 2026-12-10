@@ -227,7 +227,19 @@ async function main() {
     const restarted=await getRoom(await postGame("valid",{type:"setStream",code,version:stopped.version,enabled:true}));
     assert.notEqual(restarted.streamToken,started.streamToken);
     await getRoom(await watch(),404);
-    console.log("PASS: 特おま auth/member boundaries, room capacity, hidden picks, stale version rejection, host-only streaming and token revocation");
+    const report = (token,winner)=>postGame(token,{type:"action",code,version:restarted.version,
+      action:{type:"reportResult",round:restarted.view.round,winner,stocks:1}});
+    await getRoom(await report("two",0),403);
+    await getRoom(await report("two",1),403);
+    await getRoom(await report("outsider",1),404);
+    const unchanged=await getRoom(await getGame("valid",code));
+    assert.equal(unchanged.version,restarted.version);
+    assert.deepEqual(unchanged.view.history,[]);
+    const recorded=await getRoom(await report("valid",1));
+    assert.equal(recorded.version,restarted.version+1);
+    assert.equal(recorded.view.history[0].winner,1);
+    assert.equal((await getRoom(await getGame("two",code))).view.history[0].winner,1);
+    console.log("PASS: 特おま auth/member boundaries, room capacity, hidden picks, stale version rejection, host-only streaming, token revocation, and host-only result reporting");
     console.log("PASS: pages, OAuth start and single-use state, account mismatch, registration, membership, default/custom notification, both game modes, host check, duplicate prevention, webhook failure, and removal");
   } finally {server.kill(); fs.rmSync(dir,{recursive:true,force:true});}
 }

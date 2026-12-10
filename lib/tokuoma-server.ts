@@ -159,6 +159,7 @@ export async function postRoom(request: Request) {
         if (n === null) return missing();
         const action = actionInput(body.action);
         if (!action) return invalid();
+        if (action.type === "reportResult" && n !== 0) return fail(403, "勝敗登録はホストだけができます。");
         if (body.version !== current.version) return conflict();
         if (current.state === null) return fail(409, "もう1人の入室を待ってください。");
         patch = { ...revision, state: applyTokuomaAction(current.state, user, action) };
