@@ -31,6 +31,10 @@ function StreamLauncher() {
   const streamPath = !ready ? null : isTokuoma
     ? (tokuoma?.streamToken ? `/tokuoma/watch/${tokuoma.streamToken}` : null)
     : `/${mode === "all_battle" ? "battle" : "room"}/${roomCode}/stream`;
+  const canManageTokuoma = tokuoma?.yourSeat === 0;
+  const spectatorPath = !streamPath || mode === "team_bingo" ? null : mode === "all_battle"
+    ? `/stream/watch?mode=all_battle&room=${roomCode}`
+    : tokuoma?.streamToken ? `/stream/watch?mode=tokuoma&watch=${tokuoma.streamToken}` : null;
 
   useEffect(() => {
     try {
@@ -83,6 +87,14 @@ function StreamLauncher() {
     } catch { setFeedback("コピーできませんでした。配信画面を開いてURLをコピーしてください。"); }
   }
 
+  async function copySpectatorUrl() {
+    if (!spectatorPath) return;
+    try {
+      await navigator.clipboard.writeText(new URL(spectatorPath, window.location.origin).href);
+      setFeedback("観戦リンクをコピーしました。");
+    } catch { setFeedback("観戦ページを開いて、アドレス欄からURLをコピーしてください。"); }
+  }
+
   return <main className={styles.page}>
     <section className={styles.card}>
       <Link href="/" className={styles.back}>← トップへ戻る</Link>
@@ -111,21 +123,27 @@ function StreamLauncher() {
         </label>
       </section>
 
-      <FixedObsControls roomCode={roomCode} mode={mode} ready={ready} refresh={refresh} onSelect={() => setRefresh(value => value + 1)} />
-
       <section className={styles.panel}>
-        <h2>部屋専用の配信画面</h2>
-        <p>この部屋だけを映すときや、ブラウザーで表示を確認するときに使えます。</p>
-        {isTokuoma && !streamPath && <p>特おまは、2人が揃えばホストの操作だけで開始できます。</p>}
+        <h2>{mode === "team_bingo" ? "部屋専用の配信画面" : "観戦・部屋専用の配信画面"}</h2>
+        {mode === "team_bingo"
+          ? <p>この部屋だけを映すときや、ブラウザーで表示を確認するときに使えます。</p>
+          : <p>観戦リンクを受け取った人は、対戦に参加せずに配信レイアウトを表示し、OBSにも追加できます。</p>}
+        {isTokuoma && !streamPath && <p>{canManageTokuoma
+          ? "2人が揃ったら配信画面を有効にして、観戦リンクを共有できます。"
+          : "特おまを観戦する人は、ホストから観戦リンクを受け取ってください。"}</p>}
         <div className={styles.actions}>
           {streamPath && <a className={styles.primary} href={streamPath} target="_blank" rel="noreferrer">📺 配信画面を開く</a>}
           {streamPath && <button type="button" onClick={() => void copyStreamUrl()}>部屋専用URLをコピー</button>}
-          {isTokuoma && <button type="button" className={!streamPath ? styles.primary : undefined} disabled={!ready || busy}
+          {spectatorPath && <Link href={spectatorPath} target="_blank" rel="noreferrer" prefetch={false} className={styles.primary}>👀 観戦ページを開く</Link>}
+          {spectatorPath && <button type="button" onClick={() => void copySpectatorUrl()}>観戦リンクをコピー</button>}
+          {isTokuoma && canManageTokuoma && <button type="button" className={!streamPath ? styles.primary : undefined} disabled={!ready || busy}
             onClick={() => void setTokuomaStream(!streamPath)}>{streamPath ? "配信画面を停止" : "配信画面を有効にする"}</button>}
           {!isTokuoma && !ready && <p>6文字のルームコードを入力すると、配信画面を開けます。</p>}
         </div>
         {feedback && <p role="status" className={styles.feedback}>{feedback}</p>}
       </section>
+
+      <FixedObsControls roomCode={roomCode} mode={mode} ready={ready} refresh={refresh} onSelect={() => setRefresh(value => value + 1)} />
 
       <details className={styles.panel}>
         <summary>OBSへの追加方法</summary>
