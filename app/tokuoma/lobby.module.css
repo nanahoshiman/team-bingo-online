@@ -14,7 +14,6 @@
 .joinButton { width: 100%; margin-top: 14px; background: #0d47a1; }
 .roomCode { display: block; width: 100%; margin-top: 26px; padding: 16px 12px; border: 2px solid #0f766e; border-radius: 14px; text-align: center; background: #edf8f6; color: #575757; font-size: 14px; font-weight: 900; cursor: pointer; }
 .roomCode strong { display: block; color: #0f766e; font-size: clamp(28px, 9vw, 42px); font-weight: 900; letter-spacing: .08em; }
-.roomCode small { display: block; margin-top: 2px; font-size: 11px; font-weight: 700; }
 .playerHeading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 24px 0 12px; }
 .playerHeading h2 { font-size: 20px; }
 .playerHeading span { padding: 7px 11px; border-radius: 999px; background: #e5f3ef; color: #0f766e; font-size: 14px; font-weight: 900; white-space: nowrap; }

@@ -36,6 +36,8 @@ export default function TokuomaLobby({ invite }: { invite: string }) {
   const [name, setName] = useState("");
   const [selection, setSelection] = useState<string[]>([]);
   const [signedIn, setSignedIn] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
+  const [resolvedInvite, setResolvedInvite] = useState<string | null>(null);
   const [avatar, setAvatar] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -47,6 +49,7 @@ export default function TokuomaLobby({ invite }: { invite: string }) {
     if (saved) setName(saved);
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSignedIn(Boolean(session));
+      setAuthReady(true);
       const metadata = session?.user.user_metadata;
       setAvatar(discordAvatar(metadata?.avatar_url ?? metadata?.picture));
     });
@@ -59,7 +62,9 @@ export default function TokuomaLobby({ invite }: { invite: string }) {
     const request = new AbortController();
     void requestTokuomaRoom(undefined, invited, request.signal).then(answer => {
       if (!request.signal.aborted && answer.room) setRoom(previous => previous ?? answer.room);
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => {
+      if (!request.signal.aborted) setResolvedInvite(invited);
+    });
     return () => request.abort();
   }, [invite, signedIn]);
 
@@ -122,7 +127,9 @@ export default function TokuomaLobby({ invite }: { invite: string }) {
         <p>🎭 特おま</p>
       </header>
       {message && <p role="status" className={styles.notice}>{message}</p>}
-    {!room ? <section className={styles.entry}>
+    {!room ? (!authReady || (signedIn && roomPattern.test(codeText(invite)) && resolvedInvite !== codeText(invite)))
+      ? <p role="status" className={styles.wait}>ルームを読み込み中…</p>
+      : <section className={styles.entry}>
       {!signedIn && <p className={styles.notice}><Link href={`/?mode=tokuoma&join=${encodeURIComponent(invite)}`} className="underline">トップ画面から入室する</Link>（Discordログインは任意）</p>}
       <label>プレイヤー名<input maxLength={20} placeholder="名前を入力" value={name} onChange={e => setName(e.target.value)} /></label>
       {!invite && <button className={styles.primary} disabled={busy || !name.trim() || !signedIn} onClick={() => void send({ type: "create", name: name.trim() })}>🎭 特おまの部屋を作る</button>}
@@ -137,7 +144,6 @@ export default function TokuomaLobby({ invite }: { invite: string }) {
       }}>
         <span>ルームコード</span>
         <strong>{room.code}</strong>
-        <small>タップで招待URLをコピー</small>
       </button>
       <div className={styles.playerHeading}>
         <h2>参加者</h2>

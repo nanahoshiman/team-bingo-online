@@ -309,15 +309,6 @@ if (startError) {
             {roomCode}
           </div>
 
-          <div
-            style={{
-              marginTop: 4,
-              color: "#777",
-              fontSize: 13,
-            }}
-          >
-            対戦相手にこのコードを共有
-          </div>
         </div>
 
         <div style={{ marginTop: 28 }}>
