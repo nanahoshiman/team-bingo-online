@@ -344,10 +344,10 @@ export default function StreamPage() {
           width: "100%",
           height: "100%",
           display: "grid",
-          gridTemplateColumns: "minmax(0, 1fr) 25%",
-         gridTemplateRows: "minmax(0, 1fr) 13%",
-          gap: 12,
-          padding: 12,
+          gridTemplateColumns: "minmax(0, 1fr) min(19vw, 34vh)",
+          gridTemplateRows: "min(calc((100vw - min(19vw, 34vh)) * 0.5625), 84vh) minmax(0, 1fr)",
+          gap: 0,
+          padding: 0,
           boxSizing: "border-box",
         }}
       >
@@ -358,25 +358,52 @@ export default function StreamPage() {
         <aside
           style={{
             gridColumn: "2",
-            gridRow: "1 / -1",
+            gridRow: "1",
             display: "grid",
-            gridTemplateRows: "1fr 1fr",
-            gap: 12,
+            gridTemplateRows: "min(19vw, 34vh) min(19vw, 34vh) minmax(0, 1fr)",
+            gap: 0,
             minHeight: 0,
           }}
         >
        <StreamBoard team="red" ids={boardData?.red ?? []} boardSize={boardSize} claimed={redClaimed} />
 <StreamBoard team="blue" ids={boardData?.blue ?? []} boardSize={boardSize} claimed={blueClaimed} />
+          <div
+            style={{
+              padding: 6,
+              borderRadius: 14,
+              border: "2px solid rgba(255,255,255,0.2)",
+              background: "rgba(8,9,13,0.96)",
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "center",
+              gap: 4,
+              minWidth: 0,
+              overflow: "hidden",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 10, opacity: 0.58, fontWeight: 900 }}>TEAM BINGO ONLINE</div>
+                <div style={{ fontSize: 16, fontWeight: 1000, whiteSpace: "nowrap" }}>ROOM {roomCode}</div>
+              </div>
+              <StatusBadge status={matchStatus} />
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", gap: 5 }}>
+              <Score team="red" count={matchResults.filter((r) => r.winning_team === "red").length} />
+              <div style={{ fontSize: 10, fontWeight: 1000, opacity: 0.55, textAlign: "center" }}>WINS</div>
+              <Score team="blue" count={matchResults.filter((r) => r.winning_team === "blue").length} />
+            </div>
+          </div>
 </aside>
 
         {/* 下段は左側だけ。対戦カード＋メンバー、ROOM/勝敗 */}
         <section
           style={{
-            gridColumn: "1",
+            gridColumn: "1 / -1",
             gridRow: "2",
             display: "grid",
-            gridTemplateColumns: "minmax(0, 1fr) 24%",
-            gap: 12,
+            gridTemplateColumns: "minmax(0, 1fr)",
+            gap: 0,
             minHeight: 0,
           }}
         >
@@ -410,33 +437,7 @@ export default function StreamPage() {
             )}
           </div>
 
-          <div
-            style={{
-              padding: 10,
-              borderRadius: 14,
-              border: "2px solid rgba(255,255,255,0.2)",
-              background: "rgba(8,9,13,0.96)",
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "center",
-              gap: 9,
-              minWidth: 0,
-              overflow: "hidden",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 10, opacity: 0.58, fontWeight: 900 }}>TEAM BINGO ONLINE</div>
-                <div style={{ fontSize: 16, fontWeight: 1000, whiteSpace: "nowrap" }}>ROOM {roomCode}</div>
-              </div>
-              <StatusBadge status={matchStatus} />
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", gap: 5 }}>
-              <Score team="red" count={matchResults.filter((r) => r.winning_team === "red").length} />
-              <div style={{ fontSize: 10, fontWeight: 1000, opacity: 0.55, textAlign: "center" }}>WINS</div>
-              <Score team="blue" count={matchResults.filter((r) => r.winning_team === "blue").length} />
-            </div>
-          </div>
+
         </section>
       </div>
     </main>
@@ -751,11 +752,11 @@ function StreamBoard({
 const progress = getBoardProgress(ids, claimed, boardSize);
 
   return (
-    <section style={{ padding: 9, borderRadius: 14, border: `3px solid ${color}`, background: "rgba(8,9,13,0.96)", minHeight: 0, overflow: "hidden", display: "flex", flexDirection: "column" }}>
+    <section style={{ padding: 4, boxSizing: "border-box", borderRadius: 8, border: `2px solid ${color}`, background: "rgba(8,9,13,0.96)", minHeight: 0, overflow: "hidden", display: "flex", flexDirection: "column" }}>
       {!ids.length ? (
         <div style={{ height: "100%", display: "grid", placeItems: "center", opacity: 0.5, fontWeight: 900 }}>盤面生成待ち</div>
       ) : (
-        <div style={{ width: "min(100%, 46vh)", margin: "0 auto", display: "grid", gridTemplateColumns: `repeat(${boardSize}, minmax(0, 1fr))`, gap: 5 }}>
+        <div style={{ width: "100%", height: "100%", minHeight: 0, margin: "0 auto", display: "grid", gridTemplateColumns: `repeat(${boardSize}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${boardSize}, minmax(0, 1fr))`, gap: 3 }}>
           {ids.map((id, index) => {
             const character = getCharacter(id);
             const acquired = index === centerIndex || claimed.has(id);
@@ -766,8 +767,10 @@ const isReach = progress.reachIndexes.has(index);
                 key={`${id}-${index}`}
                 style={{
                   position: "relative",
-                  aspectRatio: "1 / 1",
-                  borderRadius: 8,
+                  minWidth: 0,
+                  minHeight: 0,
+                  boxSizing: "border-box",
+                  borderRadius: 6,
                   overflow: "hidden",
                   border: isBingo
   ? `5px solid ${team === "red" ? "#8b0000" : "#003b8f"}`
