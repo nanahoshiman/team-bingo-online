@@ -14,6 +14,7 @@ export type TokuomaEntry = Readonly<{ id: string }>;
 type TokuomaPlayer = Readonly<{
   id: string;
   dealt: readonly string[];
+  orderedDraft?: boolean;
   draft: readonly [string, string, string] | null;
   active: string | null;
   stocks: number;
@@ -40,8 +41,9 @@ export type TokuomaState = Readonly<{
 export type TokuomaViewPlayer = Readonly<{
   dealt: readonly string[];
   locked: boolean;
+  orderedDraft: boolean;
   lead: string | null;
-  /** In deal order, not click order. Second slot remains undecided until chosen. */
+  /** In draft order for ordered lineups. */
   reserves: readonly [string, string] | null;
   active: string | null;
   stocks: number;
@@ -141,9 +143,7 @@ export function applyTokuomaAction(
         throw new TokuomaRuleError("invalid_draft");
       }
       const [lead, second, third] = fighters;
-      const reservePair = player.dealt.indexOf(second) < player.dealt.indexOf(third)
-        ? [second, third] : [third, second];
-      const players = updatePair(state.players, seat, { ...player, draft: [lead, reservePair[0], reservePair[1]] });
+      const players = updatePair(state.players, seat, { ...player, orderedDraft: true, draft: [lead, second, third] });
       if (!players[0].draft || !players[1].draft) return { ...state, players };
       return {
         ...state, phase: "fight",
@@ -183,10 +183,10 @@ export function applyTokuomaAction(
       const history = [...state.history, result];
       if (loss.losses === 3) return { ...state, phase: "finished", winner: action.winner, history, players };
       const next = { ...state, round: state.round + 1, history, players };
-      if (loss.losses === 1) return { ...next, phase: "chooseSecond", pendingPlayer: loser };
-      const thirdFighter = loss.draft?.find((id) => !loss.used.includes(id));
-      if (!thirdFighter) throw new TokuomaRuleError("invalid_fighter");
-      return { ...next, players: updatePair(players, loser, startFighter(loss, thirdFighter)) };
+      if (!loss.orderedDraft && loss.losses === 1) return { ...next, phase: "chooseSecond", pendingPlayer: loser };
+      const nextFighter = loss.draft?.find((id) => !loss.used.includes(id));
+      if (!nextFighter) throw new TokuomaRuleError("invalid_fighter");
+      return { ...next, players: updatePair(players, loser, startFighter(loss, nextFighter)) };
     }
     default: throw new TokuomaRuleError("invalid_action");
   }
@@ -199,7 +199,7 @@ export function getTokuomaView(state: TokuomaState, viewerId?: string): TokuomaV
     const player = state.players[seat];
     const revealed = state.phase !== "draft" || seat === yourSeat ? player.draft : null;
     return {
-      dealt: [...player.dealt], locked: player.draft !== null,
+      dealt: [...player.dealt], orderedDraft: !!player.orderedDraft, locked: player.draft !== null,
       lead: revealed?.[0] ?? null, reserves: revealed ? [revealed[1], revealed[2]] : null,
       active: player.active, stocks: player.stocks, used: [...player.used], losses: player.losses,
     };

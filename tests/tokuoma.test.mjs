@@ -90,29 +90,25 @@ test("keeps selections private until both lock; revisions and first-picked lead 
     { lead: left.dealt[4], active: left.dealt[4], stocks: 3 },
     { lead: right.dealt[3], active: right.dealt[3], stocks: 3 },
   ]);
-  assert.deepEqual(view(started).players[0].reserves, [left.dealt[0], left.dealt[3]]);
+  assert.deepEqual(view(started).players[0].reserves, [left.dealt[3], left.dealt[0]]);
   fails(() => lock(started, 0), "wrong_phase");
   fails(() => lock(initial, 0, [0, 0, 1]), "invalid_draft");
   fails(() => apply(once, "spectator", { type: "lockDraft", fighters: left.dealt.slice(0, 3) }), "not_player");
 });
 
-test("winner's stock carries over; loser chooses second then gets third; set can finish in three", () => {
-  const state = lock(lock(newMatch(), 0), 1);
+test("winner's stock carries over; loser automatically advances in draft order; set can finish in three", () => {
+  const state = lock(lock(newMatch(), 0), 1, [0, 2, 1]);
   const opening = state.players.map(({ active }) => active);
   const loser = state.players[1];
   fails(() => report(state, 0, 0), "invalid_result");
   fails(() => report(state, 0, 2, 2), "invalid_round");
-  const pending = report(state, 0, 2);
-  assert.equal(pending.round, 2);
-  assert.equal(pending.phase, "chooseSecond");
-  assert.equal(pending.pendingPlayer, 1);
-  assert.equal(view(pending).players[0].active, opening[0]);
-  assert.equal(view(pending).players[0].stocks, 2);
-  assert.equal(view(pending).players[1].active, null);
-  fails(() => report(pending, 0, 1), "wrong_phase");
-  fails(() => choose(pending, 0, loser.dealt[2]), "not_your_turn");
-  fails(() => choose(pending, 1, loser.dealt[3]), "invalid_fighter");
-  const second = choose(pending, 1, loser.dealt[2]);
+  const second = report(state, 0, 2);
+  assert.equal(second.phase, "fight");
+  assert.equal(second.round, 2);
+  assert.equal(second.pendingPlayer, null);
+  assert.equal(view(second).players[0].active, opening[0]);
+  assert.equal(view(second).players[0].stocks, 2);
+  fails(() => choose(second, 1, loser.dealt[1]), "wrong_phase");
   assert.equal(view(second).players[1].stocks, 3);
   assert.equal(view(second).players[1].active, loser.dealt[2]);
   fails(() => report(second, 0, 3), "invalid_result");
@@ -134,10 +130,7 @@ test("alternating round wins permit five games; result carries stocks from winni
   for (let i = 0; i < 5; i++) {
     const winner = winnerSequence[i];
     state = report(state, winner, Math.min(2, state.players[winner].stocks));
-    if (state.pendingPlayer !== null) {
-      const seat = state.pendingPlayer;
-      state = choose(state, seat, state.players[seat].dealt[1]);
-    }
+    assert.equal(state.pendingPlayer, null);
     if (i < 4) assert.equal(state.phase, "fight");
   }
   assert.equal(state.phase, "finished");

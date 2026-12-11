@@ -227,7 +227,7 @@ export default function TokuomaLobby({ invite }: { invite: string }) {
               <h2 className={styles.rosterTitle}>{self ? "自分" : "相手"}<span>{room.players[seat]?.name}</span></h2>
               <p>{player.locked && !player.lead ? "選択確定済み" : player.active ? nameFor(player.active) + " ／ 残り " + player.stocks : "選択中"}</p>
               <p>残りキャラ：{3 - player.losses}</p>
-              {picking && <p className={styles.rosterHelp}>3体を選択（最初に押したキャラが1番手）</p>}
+              {picking && <p className={styles.rosterHelp}>出したい順に3体をタップ。もう一度タップすると選択を外せます。</p>}
               <ul className={styles.rosterLine} role="list">
                 {player.dealt.map(id => {
                   const selected = self && selection.includes(id);
@@ -236,16 +236,16 @@ export default function TokuomaLobby({ invite }: { invite: string }) {
                       disabled={busy || (selection.length === 3 && !selected)}
                       onClick={() => setSelection(previous => previous.includes(id) ? previous.filter(x => x !== id) : [...previous, id])}>
                       <FighterLabel id={id} />
-                      {selection[0] === id && <span className={styles.leadBadge}>1番手</span>}
+                      {selected && <span className={styles.leadBadge}>{selection.indexOf(id) + 1}番手</span>}
                     </button> : <span className={styles.fighterCard}><FighterLabel id={id} /></span>}
                   </li>;
                 })}
               </ul>
               {player.lead && <p>1番手：{nameFor(player.lead)}</p>}
-              {player.reserves && <p>控え：{player.reserves.map(nameFor).join("、")}</p>}
+              {player.reserves && <p>{player.orderedDraft ? `2番手：${nameFor(player.reserves[0])} ／ 3番手：${nameFor(player.reserves[1])}` : `控え：${player.reserves.map(nameFor).join("、")}`}</p>}
               {picking && <div className={styles.rosterActions}>
                 <button type="button" className={button} disabled={busy || selection.length !== 3}
-                  onClick={() => action({ type: "lockDraft", fighters: selection })}>この3体で確定</button>
+                  onClick={() => action({ type: "lockDraft", fighters: selection })}>この順番で確定</button>
                 <p>両方が確定するまで選び直せます。</p>
               </div>}
             </section>;
