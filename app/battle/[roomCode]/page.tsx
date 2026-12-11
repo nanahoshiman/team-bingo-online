@@ -22,6 +22,21 @@ export default function BattleLobbyPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isStarting, setIsStarting] = useState(false);
 
+  const [isWaiting, setIsWaiting] = useState(false);
+  const [isLeaving, setIsLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState("");
+  const [copyStatus, setCopyStatus] = useState("");
+
+  async function copyRoomCode() {
+    try {
+      await navigator.clipboard.writeText(roomCode);
+      setCopyStatus("ルームコードをコピーしました。");
+    } catch {
+      setCopyStatus("ルームコードをコピーできませんでした。");
+    }
+  }
+
+
   const me =
     players.find((player) => player.id === myPlayerId) ?? null;
 
@@ -44,7 +59,10 @@ export default function BattleLobbyPage() {
 
  useEffect(() => {
   const storedPlayerId =
-    sessionStorage.getItem("playerId");
+    sessionStorage.getItem("roomCode") === roomCode
+      ? sessionStorage.getItem("playerId")
+      : localStorage.getItem("roomCode") === roomCode
+        ? localStorage.getItem("playerId") : null;
 
   setMyPlayerId(storedPlayerId);
 
@@ -88,6 +106,7 @@ export default function BattleLobbyPage() {
       return;
     }
 
+    setIsWaiting(room.status === "waiting");
     await loadPlayers();
     setIsLoading(false);
   }
@@ -145,7 +164,13 @@ export default function BattleLobbyPage() {
     )
     .subscribe();
 
+  // A deleted seat may not arrive through a room-filtered Realtime feed.
+  const poll = window.setInterval(() => {
+    if (document.visibilityState === "visible") void loadPlayers();
+  }, 4500);
+
   return () => {
+    window.clearInterval(poll);
     void supabase.removeChannel(
       playerChannel
     );
@@ -156,8 +181,33 @@ export default function BattleLobbyPage() {
   };
 }, [roomCode, router]);
 
+  async function leaveRoom() {
+    if (!isWaiting || !me || isLeaving || isStarting) return;
+    if (!window.confirm("ルームから退出しますか？")) return;
+
+    setIsLeaving(true);
+    setLeaveError("");
+    try {
+      const { error } = await supabase.rpc("leave_all_battle_lobby", {
+        p_room_code: roomCode,
+        p_player_id: me.id,
+      });
+      if (error) throw error;
+      for (const storage of [sessionStorage, localStorage]) {
+        if (storage.getItem("playerId") !== me.id) continue;
+        storage.removeItem("playerId");
+        storage.removeItem("roomCode");
+        storage.removeItem("gameMode");
+      }
+      router.replace("/");
+    } catch {
+      setLeaveError("ルームから退出できませんでした。対戦が始まっていないか確認して、もう一度お試しください。");
+      setIsLeaving(false);
+    }
+  }
+
   async function startGame() {
-  if (!isHost || isStarting) return;
+  if (!isHost || !isWaiting || isStarting || isLeaving) return;
 
   if (players.length !== 2) {
     alert("2人揃ってからゲームを開始してください。");
@@ -278,16 +328,23 @@ if (startError) {
           </div>
         </div>
 
-        <div
+        <button
+          type="button"
+          onClick={() => void copyRoomCode()}
+          aria-label={`ルームコード ${roomCode} をコピー`}
           style={{
+            display: "block",
+            width: "100%",
+            cursor: "pointer",
             marginTop: 26,
             padding: 18,
             borderRadius: 16,
             backgroundColor: "#fff3e0",
+            border: "1px solid #f1c89a",
             textAlign: "center",
           }}
         >
-          <div
+          <span
             style={{
               color: "#777",
               fontSize: 13,
@@ -295,21 +352,23 @@ if (startError) {
             }}
           >
             ルームコード
-          </div>
+          </span>
 
-          <div
+          <span
             style={{
               marginTop: 3,
               color: "#bf360c",
               fontSize: "clamp(30px, 10vw, 44px)",
               fontWeight: 1000,
+              display: "block",
               letterSpacing: 4,
             }}
           >
             {roomCode}
-          </div>
+          </span>
 
-        </div>
+        </button>
+        <div role="status" style={{ color: "#575757", fontSize: 13, textAlign: "center" }}>{copyStatus}</div>
 
         <div style={{ marginTop: 28 }}>
           <div
@@ -437,7 +496,7 @@ if (startError) {
           <button
             type="button"
             onClick={startGame}
-            disabled={players.length !== 2 || isStarting}
+            disabled={players.length !== 2 || !isWaiting || isStarting || isLeaving}
             style={{
               width: "100%",
               marginTop: 28,
@@ -477,6 +536,17 @@ if (startError) {
             ホストのゲーム開始を待っています
           </div>
         )}
+        {isWaiting && me && <>
+          <button type="button" onClick={() => void leaveRoom()} disabled={isStarting || isLeaving}
+            style={{
+              display: "block", width: "100%", marginTop: 14, padding: 12,
+              border: "1px solid #d32f2f", borderRadius: 12, color: "#b91c1c",
+              textAlign: "center", fontWeight: 900, opacity: isStarting || isLeaving ? .5 : 1,
+            }}>
+            {isLeaving ? "退出中…" : "🚪 ルームから退出"}
+          </button>
+          {leaveError && <p role="alert" style={{ color: "#b91c1c", marginTop: 8 }}>{leaveError}</p>}
+        </>}
       </section>
     </main>
   );

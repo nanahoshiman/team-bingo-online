@@ -59,6 +59,18 @@ export default function RoomPage() {
 
   const [isStarting, setIsStarting] = useState(false);
 
+  const [copyStatus, setCopyStatus] = useState("");
+
+  async function copyRoomCode() {
+    try {
+      await navigator.clipboard.writeText(roomCode);
+      setCopyStatus("ルームコードをコピーしました。");
+    } catch {
+      setCopyStatus("ルームコードをコピーできませんでした。");
+    }
+  }
+
+
   const [isLeaving, setIsLeaving] = useState(false);
 
   function getStoredPlayerId() {
@@ -418,9 +430,15 @@ async function startTeamSetup() {
 
         </div>
 
-        <div
+        <button
+          type="button"
+          onClick={() => void copyRoomCode()}
+          aria-label={`ルームコード ${roomCode} をコピー`}
 
           style={{
+            display: "block",
+            width: "100%",
+            cursor: "pointer",
 
             padding: 18,
 
@@ -438,13 +456,13 @@ async function startTeamSetup() {
 
         >
 
-          <div style={{ color: "#666", fontSize: 14, fontWeight: 800 }}>
+          <span style={{ color: "#666", fontSize: 14, fontWeight: 800 }}>
 
             ルームコード
 
-          </div>
+          </span>
 
-          <div
+          <span
 
             style={{
 
@@ -456,6 +474,7 @@ async function startTeamSetup() {
 
               fontWeight: 1000,
 
+              display: "block",
               letterSpacing: "0.12em",
 
             }}
@@ -464,9 +483,10 @@ async function startTeamSetup() {
 
             {roomCode}
 
-          </div>
+          </span>
 
-        </div>
+        </button>
+        <div role="status" style={{ color: "#575757", fontSize: 13, textAlign: "center" }}>{copyStatus}</div>
 
         <div
 
