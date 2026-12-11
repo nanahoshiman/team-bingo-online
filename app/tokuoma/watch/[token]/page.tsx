@@ -32,9 +32,9 @@ function Overlay({ token }: { token: string }) {
     return () => { request.abort(); clearTimeout(timer); };
   }, [token]);
 
-  return <main className="fixed inset-0 flex items-end justify-center overflow-hidden bg-transparent p-2 text-white sm:p-4">
+  return <main className="fixed inset-0 flex items-start justify-end overflow-hidden bg-transparent p-2 text-white sm:p-4">
     <style>{'html, body { background: transparent !important; overflow: hidden; }'}</style>
-    <section className="w-full max-w-5xl min-w-0 rounded-xl border border-white/25 bg-slate-950/95 p-2 shadow-lg sm:p-3" aria-label="特おまの配信画面">
+    <section className="w-full max-w-[28rem] min-w-0 rounded-xl border border-white/25 bg-slate-950/95 p-2 shadow-lg sm:p-3" aria-label="特おまの配信画面">
       <div className="mb-1 flex justify-between gap-2 text-xs font-bold text-violet-200 sm:text-sm"><span>🎭 特おま</span>
         <span>{!room ? "配信待機中" : room.view.phase === "draft" ? "キャラ選択中" : room.view.phase === "finished" ? "対戦終了" : `第${room.view.round}戦`}</span></div>
       {room && <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">{room.view.players.flatMap((player, index) => [index === 1 ? <span key="versus" className="text-xs font-black text-white/60">VS</span> : null,

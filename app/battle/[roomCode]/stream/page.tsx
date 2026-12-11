@@ -72,9 +72,9 @@ function Overlay({ roomCode }: { roomCode: string }) {
   }, [roomCode, valid]);
 
   return (
-    <main className="fixed inset-0 flex items-end justify-center overflow-hidden bg-transparent p-2 text-white sm:p-4" aria-label="全員乱闘の配信画面">
+    <main className="fixed inset-0 flex items-start justify-end overflow-hidden bg-transparent p-2 text-white sm:p-4" aria-label="全員乱闘の配信画面">
       <style>{'html, body { background: transparent !important; overflow: hidden; }'}</style>
-      <section className="w-full max-w-5xl min-w-0 rounded-xl border border-white/25 bg-slate-950/95 p-2 shadow-lg sm:p-3">
+      <section className="w-full max-w-[28rem] min-w-0 rounded-xl border border-white/25 bg-slate-950/95 p-2 shadow-lg sm:p-3">
         <div className="mb-1 flex justify-between gap-2 text-xs font-bold text-orange-200 sm:text-sm" role="status">
           <span>⚔️ 全員乱闘</span><span>{valid ? view.label : "配信待機中"}</span>
         </div>
