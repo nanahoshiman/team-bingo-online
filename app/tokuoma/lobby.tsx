@@ -172,7 +172,7 @@ export default function TokuomaLobby({ invite }: { invite: string }) {
   return <main className={styles.shell}>
     <section className={styles.panel}>
       <header className={styles.heading}>
-        <h1>ななほしのビンゴツール</h1>
+        <h1><Link href="/" title="ホーム画面へ戻る">ななほしのビンゴツール</Link></h1>
         <div>ONLINE</div>
         <p>🎭 特おま</p>
       </header>

@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { characters } from "@/lib/characters";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -314,7 +316,7 @@ if (startError) {
               fontSize: "clamp(28px, 8vw, 42px)",
             }}
           >
-            ⚔️ 全員乱闘
+            <Link href="/" title="ホーム画面へ戻る">⚔️ 全員乱闘</Link>
           </h1>
 
           <div
