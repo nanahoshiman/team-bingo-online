@@ -172,7 +172,7 @@ function PlayerAvatar({
   size = 24,
 }: {
   url: string | null;
-  size?: number;
+  size?: number | string;
 }) {
   const safeUrl = getSafeDiscordAvatarUrl(url);
   const [failed, setFailed] = useState(false);
@@ -205,7 +205,7 @@ function PlayerAvatar({
         display: "grid",
         placeItems: "center",
         flexShrink: 0,
-        fontSize: size * 0.6,
+        fontSize: typeof size === "number" ? size * 0.6 : `calc(${size} * 0.6)`,
       }}
     >
       👤
@@ -351,6 +351,14 @@ export default function StreamPage() {
           boxSizing: "border-box",
         }}
       >
+        <style>{`
+          @media (max-width: 600px) and (orientation: portrait) {
+            .stream-lineup { font-size: 13px !important; }
+            .stream-lineup .match-picks { grid-template-columns: 1fr !important; grid-template-rows: 1fr auto 1fr; }
+            .stream-lineup .pick-team { grid-template-columns: 1fr !important; }
+            .stream-lineup .member-teams { grid-template-columns: 1fr !important; }
+          }
+        `}</style>
         {/* 左上：OBSでゲーム映像を見せる透明領域 */}
         <div style={{ gridColumn: "1", gridRow: "1", background: "transparent", pointerEvents: "none" }} />
 
@@ -407,7 +415,7 @@ export default function StreamPage() {
             minHeight: 0,
           }}
         >
-          <div
+          <div className="stream-lineup"
             style={{
               minWidth: 0,
               padding: 5,
@@ -417,7 +425,8 @@ export default function StreamPage() {
               display: "grid",
               gridTemplateRows: showMembers ? "minmax(0, 1fr) auto" : "1fr",
               gap: 4,
-              alignItems: "center",
+              alignItems: "stretch",
+              fontSize: "min(1vw, 1.8vh)",
               overflow: "hidden",
             }}
           >
@@ -430,7 +439,7 @@ export default function StreamPage() {
             />
 
             {showMembers && (
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, minWidth: 0 }}>
+              <div className="member-teams" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, minWidth: 0 }}>
                 <CompactMembers team="red" players={redPlayers} activeIds={activeIds} />
                 <CompactMembers team="blue" players={bluePlayers} activeIds={activeIds} />
               </div>
@@ -470,7 +479,7 @@ function OverlayMatchInfo({
         }}
       >
         {index > 0 && <span>＆</span>}
-       <PlayerAvatar url={player.discord_avatar_url} size={30} />
+       <PlayerAvatar url={player.discord_avatar_url} size="2em" />
         <span
           style={{
             minWidth: 0,
@@ -498,11 +507,11 @@ function OverlayMatchInfo({
     return (
     <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", gap: 12, alignItems: "stretch", height: "100%" }}>
        <div style={{ minWidth: 0, padding: "10px 12px", borderRadius: 12, border: "2px solid #ff5252", textAlign: "center", display: "flex", flexDirection: "column", justifyContent: "center" }}>
-          <div style={{ color: "#ff5252", fontSize: 14, fontWeight: 1000 }}>RED TEAM</div>
+          <div style={{ color: "#ff5252", fontSize: "1.15em", fontWeight: 1000 }}>RED TEAM</div>
          <div
   style={{
     marginTop: 4,
-    fontSize: 22,
+    fontSize: "1.55em",
     fontWeight: 1000,
     display: "flex",
     alignItems: "center",
@@ -520,11 +529,11 @@ function OverlayMatchInfo({
           <div style={{ fontSize: 28, fontWeight: 1000, fontStyle: "italic" }}>VS</div>
         </div>
        <div style={{ minWidth: 0, padding: "10px 12px", borderRadius: 12, border: "2px solid #448aff", textAlign: "center", display: "flex", flexDirection: "column", justifyContent: "center" }}>
-          <div style={{ color: "#448aff", fontSize: 14, fontWeight: 1000 }}>BLUE TEAM</div>
+          <div style={{ color: "#448aff", fontSize: "1.15em", fontWeight: 1000 }}>BLUE TEAM</div>
         <div
   style={{
     marginTop: 4,
-    fontSize: 22,
+    fontSize: "1.55em",
     fontWeight: 1000,
     display: "flex",
     alignItems: "center",
@@ -542,9 +551,9 @@ function OverlayMatchInfo({
   }
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", gap: 10, alignItems: "center" }}>
+    <div className="match-picks" style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", gap: "0.5em", alignItems: "stretch", minHeight: 0 }}>
       <OverlayPickSide team="red" picks={redPicks} players={activeRed} />
-      <div style={{ fontSize: 34, fontWeight: 1000, fontStyle: "italic" }}>VS</div>
+      <div style={{ alignSelf: "center", fontSize: "2em", fontWeight: 1000, fontStyle: "italic" }}>VS</div>
      <OverlayPickSide team="blue" picks={bluePicks} players={activeBlue} />
     </div>
   );
@@ -562,7 +571,7 @@ function OverlayPickSide({
   const color = team === "red" ? "#ff5252" : "#448aff";
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, minWidth: 0 }}>
+    <div className="pick-team" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, minWidth: 0 }}>
       {[0, 1].map((index) => {
         const pick = picks[index];
         const character = pick ? getCharacter(pick.character_id) : null;
@@ -572,18 +581,18 @@ function OverlayPickSide({
             key={index}
             style={{
               minWidth: 0,
-              height: 62,
-              padding: "5px 8px",
+              minHeight: 0,
+              padding: "0.25em 0.45em",
               borderRadius: 10,
               border: `2px solid ${color}`,
               background: "rgba(255,255,255,0.06)",
               display: "flex",
               alignItems: "center",
-              gap: 7,
+              gap: "0.4em",
               boxSizing: "border-box",
             }}
           >
-            <div style={{ width: 46, height: 46, flex: "0 0 46px", display: "grid", placeItems: "center" }}>
+            <div style={{ width: "min(4.3em, 24%)", aspectRatio: "1", flexShrink: 0, display: "grid", placeItems: "center" }}>
               {character ? (
                 <img src={character.image} alt={character.name} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
               ) : (
@@ -591,14 +600,14 @@ function OverlayPickSide({
               )}
             </div>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 14, fontWeight: 1000, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              <div style={{ fontSize: "1.15em", fontWeight: 1000, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {character?.name ?? "WAIT"}
               </div>
               <div
   style={{
-    fontSize: 11,
-    opacity: 0.7,
-    fontWeight: 800,
+    fontSize: "1.4em",
+    color: "white",
+    fontWeight: 900,
     display: "flex",
     alignItems: "center",
     gap: 4,
@@ -608,7 +617,7 @@ function OverlayPickSide({
   {pick && (
     <PlayerAvatar
       url={players.find((p) => p.id === pick.player_id)?.discord_avatar_url ?? null}
-      size={16}
+      size="1.35em"
     />
   )}
   <span style={{ minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -841,7 +850,7 @@ function CompactMembers({
         overflow: "hidden",
       }}
     >
-      <div style={{ color, fontSize: 14, fontWeight: 1000, whiteSpace: "nowrap" }}>
+      <div style={{ color, fontSize: "1.05em", fontWeight: 1000, whiteSpace: "nowrap" }}>
         {team === "red" ? "🔴 RED" : "🔵 BLUE"}
       </div>
       <div style={{ display: "flex", gap: 5, minWidth: 0, overflow: "hidden" }}>
@@ -853,18 +862,18 @@ function CompactMembers({
     borderRadius: 999,
     background: activeIds.has(player.id) ? color : "rgba(255,255,255,0.1)",
     color: activeIds.has(player.id) ? "white" : "rgba(255,255,255,0.72)",
-    fontSize: 14,
+    fontSize: "1.05em",
     fontWeight: 900,
     whiteSpace: "nowrap",
     display: "flex",
     alignItems: "center",
     gap: 4,
-    flexShrink: 0,
+    minWidth: 0,
   }}
 >
-  <PlayerAvatar url={player.discord_avatar_url} size={22} />
+  <PlayerAvatar url={player.discord_avatar_url} size="1.5em" />
 
-  <span>
+  <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
     {player.player_name}
     {player.is_leader ? " ⭐" : ""}
     {player.is_host ? " 👑" : ""}
