@@ -78,24 +78,41 @@ function Overlay({ roomCode }: { roomCode: string }) {
         <div className="mb-1 flex justify-between gap-2 text-xs font-bold text-orange-200 sm:text-sm" role="status">
           <span>⚔️ 全員乱闘</span><span>{valid ? view.label : "配信待機中"}</span>
         </div>
-        {view.fighters && <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 sm:gap-3">
-          <Card fighter={view.fighters[0]} seat={0} /><span className="text-xs font-black text-white/60">VS</span><Card fighter={view.fighters[1]} seat={1} />
+        {view.fighters && <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 sm:gap-2">
+          <Card fighter={view.fighters[0]} seat={0} />
+          <div className="flex items-center gap-1 sm:gap-1.5">
+            <Score fighter={view.fighters[0]} color="border-rose-400/70 bg-rose-950" />
+            <span className="text-xs font-black text-white/70">VS</span>
+            <Score fighter={view.fighters[1]} color="border-sky-400/70 bg-sky-950" />
+          </div>
+          <Card fighter={view.fighters[1]} seat={1} />
         </div>}
       </section>
     </main>
   );
 }
 
+function Score({ fighter, color }: { fighter: Fighter; color: string }) {
+  if (fighter.score === undefined) return null;
+  return (
+    <span
+      className={`min-w-7 rounded-md border px-1 py-0.5 text-center text-xl font-black tabular-nums sm:min-w-9 sm:text-3xl ${color}`}
+      aria-label={`${fighter.name} ${fighter.score}勝`}
+    >
+      {fighter.score}
+    </span>
+  );
+}
+
 function Card({ fighter, seat }: { fighter: Fighter; seat: 0 | 1 }) {
   const character = characters.find(({ id }) => id === fighter.characterId);
   const color = seat === 0 ? "border-rose-400/70 bg-rose-950/75" : "border-sky-400/70 bg-sky-950/75";
-  return <div className={`flex min-w-0 items-center gap-2 rounded-lg border px-2 py-1.5 ${color}`}>
+  return <div className={`flex min-w-0 items-center gap-1 rounded-lg border px-1 sm:gap-1.5 sm:px-1.5 py-1.5 ${color}`}>
     {character && <Image src={character.image} alt="" width={44} height={44} unoptimized className="size-7 shrink-0 object-contain sm:size-11" />}
     <div className="min-w-0 flex-1">
       <div className="truncate text-sm font-black sm:text-xl" title={fighter.name}>{fighter.name}</div>
       {character && <div className="truncate text-xs text-white/80">{character.name}</div>}
       {fighter.won && <div className="text-xs font-black text-amber-300">勝利</div>}
     </div>
-    {fighter.score !== undefined && <div className="shrink-0 text-xl font-black tabular-nums sm:text-3xl" aria-label={`${fighter.score}勝`}>{fighter.score}</div>}
   </div>;
 }

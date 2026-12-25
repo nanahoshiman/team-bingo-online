@@ -1,7 +1,8 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import Image from "next/image";
+import { Fragment, useEffect, useState } from "react";
 import { obsTokenPattern } from "@/lib/obs-stream";
 import { tokuomaFighters } from "@/lib/tokuoma";
 import type { WatchRoom } from "../../match-types";
@@ -37,12 +38,29 @@ function Overlay({ token }: { token: string }) {
     <section className="zoom-[1.1] w-full max-w-[28rem] min-w-0 rounded-xl border border-white/25 bg-slate-950/95 p-2 shadow-lg sm:p-3" aria-label="特おまの配信画面">
       <div className="mb-1 flex justify-between gap-2 text-xs font-bold text-violet-200 sm:text-sm"><span>🎭 特おま</span>
         <span>{!room ? "配信待機中" : room.view.phase === "draft" ? "キャラ選択中" : room.view.phase === "finished" ? "対戦終了" : `第${room.view.round}戦`}</span></div>
-      {room && <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">{room.view.players.flatMap((player, index) => [index === 1 ? <span key="versus" className="text-xs font-black text-white/60">VS</span> : null,
-        <div key={index} className={`min-w-0 rounded-lg border px-2 py-1.5 ${index === 0 ? "border-rose-400/70 bg-rose-950/75" : "border-sky-400/70 bg-sky-950/75"}`}>
-          <div className="truncate font-bold">{room.players[index]?.name}</div>
-          {player.active && <div>{tokuomaFighters.find(fighter => fighter.id === player.active)?.name ?? "未選択"} ／ ストック {player.stocks}</div>}
-          <div>残り {3 - player.losses} 体</div>
-        </div>])}</div>}
+      {room && <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+        {room.view.players.map((player, index) => {
+          const fighter = tokuomaFighters.find(({ id }) => id === player.active);
+          const color = index === 0 ? "border-rose-400/70 bg-rose-950/75" : "border-sky-400/70 bg-sky-950/75";
+          return (
+            <Fragment key={index}>
+              {index === 1 && <span className="text-xs font-black text-white/60">VS</span>}
+              <div className={`flex min-w-0 items-center gap-1.5 rounded-lg border px-2 py-1.5 sm:gap-2 ${color}`}>
+                {fighter && <Image src={fighter.image} alt={fighter.name} width={48} height={48} unoptimized className="size-8 shrink-0 object-contain sm:size-12" />}
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-black sm:text-lg">{room.players[index]?.name}</div>
+                  {player.active && (
+                    <div role="img" aria-label={`残りストック${player.stocks}`} className="text-lg leading-tight tracking-wider text-amber-300 sm:text-xl">
+                      {"★".repeat(player.stocks)}
+                    </div>
+                  )}
+                  <div className="text-xs font-bold text-white/80">残り {3 - player.losses} 体</div>
+                </div>
+              </div>
+            </Fragment>
+          );
+        })}
+      </div>}
     </section>
   </main>;
 }
