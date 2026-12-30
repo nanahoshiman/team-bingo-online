@@ -121,15 +121,20 @@ export default function TokuomaLobby({ invite }: { invite: string }) {
   useEffect(() => {
     if (!activeCode) return;
     const controller = new AbortController();
+    let delay = 2200;
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
         const answer = await requestTokuomaRoom(undefined, activeCode, controller.signal);
-        if (answer.room && !controller.signal.aborted) {
+        if (!answer.room) throw new Error("Room unavailable");
+        delay = 2200;
+        if (!controller.signal.aborted) {
           setRoom(previous => previous && answer.room && answer.room.version >= previous.version ? answer.room : previous);
         }
-      } catch { /* The next tick recovers transient errors. */ }
-      if (!controller.signal.aborted) timer = setTimeout(poll, 2200);
+      } catch {
+        delay = Math.min(60000, delay * 2);
+      }
+      if (!controller.signal.aborted) timer = setTimeout(poll, delay);
     };
     timer = setTimeout(poll, 2200);
     return () => { controller.abort(); clearTimeout(timer); };

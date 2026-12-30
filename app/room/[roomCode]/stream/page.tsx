@@ -1,5 +1,7 @@
 "use client";
 
+import { roomRefresh } from "@/lib/room-refresh";
+
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -235,7 +237,8 @@ export default function StreamPage() {
      .select("id, player_name, is_host, is_leader, team, discord_avatar_url")
       .eq("room_code", roomCode)
       .order("created_at", { ascending: true });
-    if (!error) setPlayers((data ?? []) as Player[]);
+    if (error) return false;
+    setPlayers((data ?? []) as Player[]);
   }
 
   async function loadRoom() {
@@ -245,7 +248,7 @@ export default function StreamPage() {
       .eq("room_code", roomCode)
       .maybeSingle();
 
-    if (error || !data) return;
+    if (error || !data) return false;
     const room = data as RoomData;
 
     if (isBoardSize(room.board_size)) setBoardSize(room.board_size);
@@ -261,7 +264,8 @@ export default function StreamPage() {
       .select("id, winning_team, character_id")
       .eq("room_code", roomCode)
       .order("created_at", { ascending: true });
-    if (!error) setMatchResults((data ?? []) as MatchResult[]);
+    if (error) return false;
+    setMatchResults((data ?? []) as MatchResult[]);
   }
 
   async function loadPicks() {
@@ -270,17 +274,20 @@ export default function StreamPage() {
       .select("id, player_id, player_name, team, character_id, is_ready")
       .eq("room_code", roomCode)
       .order("created_at", { ascending: true });
-    if (!error) setCharacterPicks((data ?? []) as CharacterPick[]);
+    if (error) return false;
+    setCharacterPicks((data ?? []) as CharacterPick[]);
   }
 
   async function resync() {
-    await Promise.all([loadPlayers(), loadRoom(), loadResults(), loadPicks()]);
+    const results = await Promise.all([loadPlayers(), loadRoom(), loadResults(), loadPicks()]);
+    return !results.includes(false);
   }
 
   useEffect(() => {
     if (!roomCode) return;
 
-    resync().finally(() => setLoading(false));
+    const refresh = roomRefresh(resync);
+    refresh().finally(() => setLoading(false));
 
     const channel = supabase
       .channel(`stream-${roomCode}`)
@@ -290,7 +297,7 @@ export default function StreamPage() {
       .on("postgres_changes", { event: "*", schema: "public", table: "character_picks", filter: `room_code=eq.${roomCode}` }, loadPicks)
       .subscribe();
 
-    const intervalId = window.setInterval(() => void resync(), 8000);
+    const intervalId = window.setInterval(() => void refresh(), 8000);
 
     return () => {
       window.clearInterval(intervalId);

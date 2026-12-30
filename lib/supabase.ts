@@ -13,5 +13,6 @@ if (!supabasePublishableKey) {
 
 export const supabase = createClient(
   supabaseUrl,
-  supabasePublishableKey
+  supabasePublishableKey,
+  { db: { timeout: 15000, retry: false } }
 );

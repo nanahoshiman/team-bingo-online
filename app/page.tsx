@@ -28,6 +28,20 @@ const discordSetupActionStyle = {
   textAlign: "start",
 } as const;
 
+async function waitForAuth<T>(operation: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("session")), 12000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 type DiscordTarget = { id: string; guildName: string; channelName: string; canRemove: boolean };
 
 type GameMode = "team-bingo" | "all-battle" | "tokuoma";
@@ -59,6 +73,8 @@ export default function Home() {
 
   const [playerName, setPlayerName] = useState("");
 
+  const creating = useRef(false);
+  const [targetError, setTargetError] = useState("");
   const [isCreating, setIsCreating] = useState(false);
 
   const [isJoining, setIsJoining] = useState(false);
@@ -92,34 +108,51 @@ export default function Home() {
     url.searchParams.delete("discordTarget");
     window.history.replaceState(window.history.state, "", url);
   }, []);
+  const discordId = discordUser?.id;
   useEffect(() => {
-    if (!discordUser) return;
+    setCustomTargets([]);
+    setCustomEnabled(false);
+    setDiscordNotifyTarget("none");
+    setTargetError("");
+  }, [discordId]);
+
+  useEffect(() => {
+    if (!discordId) return;
+    setTargetError("");
     const controller = new AbortController();
     async function loadTargets() {
       try {
-        const {data: {session}} = await supabase.auth.getSession();
-        if (!session || controller.signal.aborted) return;
+        const {data: {session}} = await waitForAuth(supabase.auth.getSession());
+        if (controller.signal.aborted) return;
+        if (!session) throw new Error("session");
         const response = await fetch("/api/discord/webhook/targets", {
-          headers: {Authorization: "Bearer " + session.access_token}, signal: controller.signal,
+          headers: {Authorization: "Bearer " + session.access_token}, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
         });
-        if (!response.ok || controller.signal.aborted) return;
+        if (controller.signal.aborted) return;
+        if (!response.ok) throw new Error(String(response.status));
         const data = await response.json() as {enabled:boolean; targets:DiscordTarget[]; installUrl?:string | null};
+        if (controller.signal.aborted) return;
         if (controller.signal.aborted) return;
         setCustomEnabled(data.enabled);
         setBotInstallUrl(data.installUrl ?? null);
         setCustomTargets(data.targets);
         setDiscordNotifyTarget(value => value !== "channel1" && !data.targets.some(target => target.id === value) ? "none" : value);
-      } catch { /* The existing notification option remains available. */ }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setTargetError(error instanceof Error && ["401", "session"].includes(error.message)
+          ? "Discordのログイン状態を確認できませんでした。"
+          : "登録済みの通知先を読み込めませんでした。");
+      }
     }
     void loadTargets();
     return () => controller.abort();
-  }, [discordUser, targetRefresh]);
+  }, [discordId, targetRefresh]);
 
   async function changeDiscordTarget(id?: string) {
     setTargetBusy(true);
     setTargetMessage("");
     try {
-      const {data: {session}} = await supabase.auth.getSession();
+      const {data: {session}} = await waitForAuth(supabase.auth.getSession());
       if (!session) throw new Error();
       const response = await fetch(
         id ? "/api/discord/webhook/targets?id=" + encodeURIComponent(id) : "/api/discord/webhook/start",
@@ -340,7 +373,7 @@ export default function Home() {
   // 未ログインの場合のみSupabaseの匿名認証を開始する。
  async function ensureAuthenticated(): Promise<string> {
   const { data: sessionData, error: sessionError } =
-    await supabase.auth.getSession();
+    await waitForAuth(supabase.auth.getSession());
 
   if (sessionError) throw sessionError;
 
@@ -349,7 +382,7 @@ export default function Home() {
   }
 
   const { data, error: signInError } =
-    await supabase.auth.signInAnonymously();
+    await waitForAuth(supabase.auth.signInAnonymously());
 
   if (signInError) throw signInError;
   if (!data.user) {
@@ -363,7 +396,7 @@ export default function Home() {
     if (discordUser && discordNotifyTarget !== "none") {
       try {
         const { data: { session } } =
-          await supabase.auth.getSession();
+          await waitForAuth(supabase.auth.getSession());
 
         if (!session) {
           throw new Error("認証情報を取得できませんでした");
@@ -405,7 +438,7 @@ export default function Home() {
   }
 
   async function createRoom() {
-    if (busy) return;
+    if (busy || creating.current) return;
 
     const normalizedPlayerName = playerName.trim();
     if (!normalizedPlayerName) {
@@ -413,6 +446,7 @@ export default function Home() {
       return;
     }
 
+    creating.current = true;
     setIsCreating(true);
 
 
@@ -472,7 +506,7 @@ export default function Home() {
 
           alert(
 
-            "部屋の作成に失敗しました。"
+            roomError.code === "PGRST003" ? "データベースが混み合っています。少し待ってからお試しください。" : `部屋の作成結果を確認できませんでした（${newCode}）。再作成前に部屋の状態を確認してください。`
 
           );
 
@@ -521,7 +555,7 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
 
           alert(
 
-            "ホストの登録に失敗しました。"
+            `部屋 ${newCode} のホスト登録を確認できませんでした。再作成前に部屋の状態を確認してください。`
 
           );
 
@@ -554,6 +588,7 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
       alert("認証に失敗しました。時間をおいて再度お試しください。");
     } finally {
 
+      creating.current = false;
       setIsCreating(false);
 
     }
@@ -1580,6 +1615,12 @@ discord_avatar_url: getDiscordAvatarUrl(discordUser),
               </span>
             )}
           </label>
+          {discordId && targetError && (
+            <div role="alert" className="mb-3 text-sm text-red-800">
+              {targetError}
+              <button type="button" className="underline" onClick={() => setTargetRefresh(n => n + 1)}>再取得</button>
+            </div>
+          )}
           <button
 
             type="button"

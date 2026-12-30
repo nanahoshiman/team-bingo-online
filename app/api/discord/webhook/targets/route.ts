@@ -17,8 +17,12 @@ export async function GET(request: Request) {
     const user = await notificationUser(request);
     if (!user) return response({error:"Discordログインが必要です"},401);
     const { data, error } = await adminDatabase().from("discord_notification_targets")
-      .select("id,guild_id,guild_name,channel_name,registered_by").order("created_at").limit(1000);
-    if (error) return unavailable();
+      .select("id,guild_id,guild_name,channel_name,registered_by").order("created_at").limit(1000)
+      .retry(false).abortSignal(AbortSignal.timeout(10000));
+    if (error) {
+      console.error("Notification targets database read failed", error.code || "network_timeout");
+      return unavailable();
+    }
     const guildIds = [...new Set(data.map(row => String(row.guild_id)))];
     const allowed = new Set<string>();
     for (let i=0; i<guildIds.length; i+=8) {

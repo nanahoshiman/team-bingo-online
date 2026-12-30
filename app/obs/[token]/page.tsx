@@ -14,19 +14,23 @@ export default function FixedObsPage() {
     const reader = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } },
+      { db: { timeout: 15000, retry: false }, auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } },
     );
     let active = true;
+    let delay = 4000;
     let timer: ReturnType<typeof setTimeout>;
     const request = new AbortController();
     async function refresh() {
       try {
         const { data, error } = await reader.rpc("resolve_obs_stream", { p_token: token }).abortSignal(request.signal);
-        if (active) setResolved({ token, path: error ? null : obsOverlayPath(data) });
+        if (error) throw error;
+        delay = 4000;
+        if (active) setResolved({ token, path: obsOverlayPath(data) });
       } catch {
+        delay = Math.min(60000, delay * 2);
         if (active) setResolved({ token, path: null });
       } finally {
-        if (active) timer = setTimeout(refresh, 4000);
+        if (active) timer = setTimeout(refresh, delay);
       }
     }
     void refresh();

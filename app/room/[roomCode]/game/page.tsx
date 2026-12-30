@@ -1,5 +1,7 @@
 "use client";
 
+import { roomRefresh } from "@/lib/room-refresh";
+
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -331,7 +333,7 @@ export default function GamePage() {
 
     if (error) {
       console.error("プレイヤー取得エラー:", error);
-      return;
+      return false;
     }
 
     setPlayers((data ?? []) as Player[]);
@@ -348,12 +350,12 @@ export default function GamePage() {
 
     if (error) {
       console.error("ルーム取得エラー:", error);
-      return;
+      return false;
     }
 
     const room = data as RoomData | null;
 
-    if (!room) return;
+    if (!room) return false;
 
     if (isBoardSize(room.board_size)) {
       setBoardSize(room.board_size);
@@ -386,7 +388,7 @@ export default function GamePage() {
 
     if (error) {
       console.error("勝敗履歴取得エラー:", error);
-      return;
+      return false;
     }
 
     setMatchResults((data ?? []) as MatchResult[]);
@@ -403,19 +405,20 @@ export default function GamePage() {
 
     if (error) {
       console.error("キャラ選択取得エラー:", error);
-      return;
+      return false;
     }
 
     setCharacterPicks((data ?? []) as CharacterPick[]);
   }
 
   async function resyncGameState() {
-    await Promise.all([
+    const results = await Promise.all([
       loadPlayers(),
       loadRoom(),
       loadMatchResults(),
       loadCharacterPicks(),
     ]);
+    return !results.includes(false);
   }
 
   async function refreshGameStateManually() {
@@ -435,12 +438,8 @@ export default function GamePage() {
 
     setMyPlayerId(getStoredPlayerId());
 
-    Promise.all([
-      loadPlayers(),
-      loadRoom(),
-      loadMatchResults(),
-      loadCharacterPicks(),
-    ]).finally(() => {
+    const refresh = roomRefresh(resyncGameState);
+    refresh().finally(() => {
       setLoading(false);
     });
 
@@ -518,45 +517,20 @@ export default function GamePage() {
       )
       .subscribe();
 
+    const syncVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    const intervalId = window.setInterval(syncVisible, 8000);
+    window.addEventListener("focus", syncVisible);
+    document.addEventListener("visibilitychange", syncVisible);
     return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", syncVisible);
+      document.removeEventListener("visibilitychange", syncVisible);
       supabase.removeChannel(playerChannel);
       supabase.removeChannel(roomChannel);
       supabase.removeChannel(resultChannel);
       supabase.removeChannel(picksChannel);
-    };
-  }, [roomCode]);
-
-  useEffect(() => {
-    if (!roomCode) return;
-
-    const syncWhenVisible = () => {
-      if (document.visibilityState !== "visible") return;
-      void resyncGameState();
-    };
-
-    const syncWhenFocused = () => {
-      void resyncGameState();
-    };
-
-    window.addEventListener("focus", syncWhenFocused);
-    document.addEventListener("visibilitychange", syncWhenVisible);
-
-    return () => {
-      window.removeEventListener("focus", syncWhenFocused);
-      document.removeEventListener("visibilitychange", syncWhenVisible);
-    };
-  }, [roomCode]);
-
-  useEffect(() => {
-    if (!roomCode) return;
-
-    const intervalId = window.setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-      void resyncGameState();
-    }, 8000);
-
-    return () => {
-      window.clearInterval(intervalId);
     };
   }, [roomCode]);
 

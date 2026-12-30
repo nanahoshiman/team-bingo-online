@@ -17,16 +17,20 @@ function Overlay({ token }: { token: string }) {
   useEffect(() => {
     if (!obsTokenPattern.test(token)) return;
     const request = new AbortController();
+    let delay = 2500;
     let timer: ReturnType<typeof setTimeout>;
     const sync = async () => {
       try {
-        const response = await fetch(`/api/tokuoma/watch?token=${token}`, { signal: request.signal, cache: "no-store" });
-        const result = response.ok ? await response.json() as { room: WatchRoom } : null;
+        const response = await fetch(`/api/tokuoma/watch?token=${token}`, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(15000)]), cache: "no-store" });
+        if (!response.ok) throw new Error("Watch unavailable");
+        delay = 2500;
+        const result = await response.json() as { room: WatchRoom };
         if (!request.signal.aborted) setRoom(result?.room ?? null);
       } catch {
+        delay = Math.min(60000, delay * 2);
         if (!request.signal.aborted) setRoom(null);
       } finally {
-        if (!request.signal.aborted) timer = setTimeout(sync, 2500);
+        if (!request.signal.aborted) timer = setTimeout(sync, delay);
       }
     };
     void sync();

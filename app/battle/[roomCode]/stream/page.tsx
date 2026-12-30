@@ -22,6 +22,7 @@ function Overlay({ roomCode }: { roomCode: string }) {
   useEffect(() => {
     if (!valid) return;
     const request = new AbortController();
+    let delay = 4000;
     let timer: ReturnType<typeof setTimeout>;
     const { signal } = request;
     async function sync() {
@@ -40,6 +41,7 @@ function Overlay({ roomCode }: { roomCode: string }) {
         if (signal.aborted) return;
         const waiting = (seat: number): Fighter => ({ name: players?.[seat]?.player_name ?? "参加待ち" });
         if (room.status === "waiting") {
+          delay = 4000;
           setView({ label: "対戦開始待ち", fighters: [waiting(0), waiting(1)] });
           return;
         }
@@ -47,6 +49,7 @@ function Overlay({ roomCode }: { roomCode: string }) {
           .select("player1_id,player2_id,player1_score,player2_score,current_player1_character,current_player2_character,battle_status,winner_player_id,round_number")
           .eq("room_code", roomCode).abortSignal(signal).maybeSingle();
         if (gameError) throw gameError;
+        delay = 4000;
         if (signal.aborted) return;
         if (!game) {
           setView({ label: "対戦開始待ち", fighters: [waiting(0), waiting(1)] });
@@ -62,9 +65,10 @@ function Overlay({ roomCode }: { roomCode: string }) {
           ],
         });
       } catch {
+        delay = Math.min(60000, delay * 2);
         if (!signal.aborted) setView({ label: "接続を再確認中" });
       } finally {
-        if (!signal.aborted) timer = setTimeout(sync, 4000);
+        if (!signal.aborted) timer = setTimeout(sync, delay);
       }
     }
     void sync();

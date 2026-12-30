@@ -14,7 +14,8 @@ export async function requestTokuomaRoom(command?: TokuomaCommand, code?: string
     method: command ? "POST" : "GET",
     headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
     body: command ? JSON.stringify(command) : undefined,
-    cache: "no-store", signal,
+    cache: "no-store",
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
   });
   const body = response.ok ? await response.json() as { room: MemberRoom } : null;
   return { status: response.status, room: body?.room ?? null };
